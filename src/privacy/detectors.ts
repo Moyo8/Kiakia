@@ -125,6 +125,17 @@ const DETECTORS: Detector[] = [
     type: 'ADDRESS',
     re: /\b\d{1,5}[A-Z]?\s+(?:[A-Z][a-zA-Z0-9'.-]+\s){1,4}(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Court|Ct|Close|Crescent|Way|Place|Pl|Terrace|Parkway|Pkwy|Highway|Hwy)\b\.?(?:,?\s*(?:Apt|Apartment|Suite|Unit|Flat|#)\.?\s*[\w-]+)?/dg,
   },
+  // Facilities and insurers: Riverside Community Hospital · Lakeview Imaging Center ·
+  // Brightline Health Insurance. Patterns can't know every name, but these suffixes
+  // cover most of what reveals where someone lives or is treated.
+  {
+    type: 'ORG',
+    re: /\b(?:[A-Z][a-zA-Z'&.-]+[ \t]+){1,4}(?:Hospital|Medical[ \t]+Cent(?:er|re)|Health[ \t]+(?:Cent(?:er|re)|System|Insurance|Plan|Services)|Clinic|Imaging[ \t]+Cent(?:er|re)|Diagnostics?|Laborator(?:y|ies)|Pharmacy|Insurance(?:[ \t]+(?:Company|Co\.?))?|Health)\b/dg,
+  },
+  {
+    type: 'ORG',
+    re: /\b(?:[A-Z][A-Z'&.-]+[ \t]+){1,4}(?:HOSPITAL|MEDICAL[ \t]+CENT(?:ER|RE)|HEALTH[ \t]+(?:CENT(?:ER|RE)|SYSTEM|INSURANCE|PLAN|SERVICES)|CLINIC|IMAGING[ \t]+CENT(?:ER|RE)|DIAGNOSTICS?|LABORATOR(?:Y|IES)|PHARMACY|INSURANCE|HEALTH)\b/dg,
+  },
   // PO boxes
   { type: 'ADDRESS', re: /\bP\.?\s?O\.?\s+Box\s+\d+/dgi },
   // City, ST 12345

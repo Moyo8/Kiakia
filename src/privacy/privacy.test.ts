@@ -108,3 +108,17 @@ describe('regressions', () => {
     expect(v).toContain('ADDRESS:PO Box 7731');
   });
 });
+
+describe('organizations (pattern fallback without Gemini Nano)', () => {
+  it('catches hospitals, imaging centers and insurers in the samples', () => {
+    expect(values(SAMPLES[0].text)).toContain('ORG:RIVERSIDE COMMUNITY HOSPITAL');
+    const denial = values(SAMPLES[1].text);
+    expect(denial).toContain('ORG:Brightline Health Insurance');
+    expect(denial).toContain('ORG:Lakeview Imaging Center');
+  });
+
+  it('ignores lowercase mentions and generic words', () => {
+    const v = values('Recommend follow-up with primary care. Call your health plan or the hospital.');
+    expect(v.some((x) => x.startsWith('ORG:'))).toBe(false);
+  });
+});
