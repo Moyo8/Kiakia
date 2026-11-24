@@ -211,3 +211,8 @@ select, input { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--l
 .how strong { color: var(--ink); }
 
 .foot { margin-top: 28px; text-align: center; color: var(--muted); font-size: 0.8rem; }
+
+.download-help { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); font-size: 0.88rem; }
+.download-help.stalled { background: var(--warn-soft); color: var(--warn); }
+.download-help ul { margin: 8px 0 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.download-help code { font-weight: 600; }
