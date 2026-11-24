@@ -37,6 +37,14 @@ export class Vault {
     const token = `[${type}_${n}]`;
     this.byValue.set(key, token);
     this.byToken.set(token, value.trim().replace(/\s+/g, ' '));
+    // Register every way the person may be mentioned later ("Jordan", "Rivera",
+    // "Jordan Rivera" for "Jordan A. Rivera"), so a follow-up question can't leak
+    // part of a name. Matching is case-insensitive: over-redaction is the safe failure.
+    if (type === 'PERSON') {
+      const parts = nameParts(value);
+      const aliases = parts.length >= 2 ? [...parts, `${parts[0]} ${parts[parts.length - 1]}`] : parts;
+      for (const a of aliases) if (!this.byValue.has(norm(a))) this.byValue.set(norm(a), token);
+    }
     return token;
   }
 

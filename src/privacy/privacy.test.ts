@@ -122,3 +122,21 @@ describe('organizations (pattern fallback without Gemini Nano)', () => {
     expect(v.some((x) => x.startsWith('ORG:'))).toBe(false);
   });
 });
+
+describe('follow-up questions never leak part of a name', () => {
+  it('hides first names, surnames and first+last combinations in any case', () => {
+    const vault = new Vault();
+    const text = SAMPLES[0].text;
+    vault.redact(text, shield(text));
+    for (const q of [
+      'What should Jordan Rivera eat to raise iron?',
+      'Is jordan ok?',
+      'Should RIVERA see a specialist?',
+      'Can Jordan A. Rivera call Dr. Amaka Eze?',
+    ]) {
+      const out = vault.redactKnown(q);
+      expect(out, q).not.toMatch(/jordan|rivera|amaka|eze\b/i);
+    }
+    expect(vault.redactKnown('What should Jordan Rivera eat?')).toBe('What should [PERSON_1] eat?');
+  });
+});
