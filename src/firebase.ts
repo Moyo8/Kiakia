@@ -39,12 +39,21 @@ export interface Tunables {
   autoOnDeviceMaxChars: number;
   /** Size of each slice the on-device shield reads (Gemini Nano has a small context). */
   shieldChunkChars: number;
+  /** Ground cloud answers in Google Search and show sources. Off switch if it costs money. */
+  searchSources: boolean;
+  /** Offer Gemini TTS voices for languages with no voice on the device. Off switch likewise. */
+  cloudVoice: boolean;
+  /** Gemini TTS model for cloud voices. */
+  ttsModel: string;
 }
 
 const DEFAULTS: Tunables = {
   cloudModel: 'gemini-3.5-flash-lite',
   autoOnDeviceMaxChars: 2500,
   shieldChunkChars: 2400,
+  searchSources: true,
+  cloudVoice: true,
+  ttsModel: 'gemini-3.8-flash-tts',
 };
 
 let app: FirebaseApp | undefined;
@@ -113,6 +122,9 @@ export async function loadTunables(): Promise<Tunables> {
       cloud_model: DEFAULTS.cloudModel,
       auto_on_device_max_chars: DEFAULTS.autoOnDeviceMaxChars,
       shield_chunk_chars: DEFAULTS.shieldChunkChars,
+      search_sources_enabled: DEFAULTS.searchSources,
+      cloud_voice_enabled: DEFAULTS.cloudVoice,
+      tts_model: DEFAULTS.ttsModel,
     };
     await fetchAndActivate(remoteConfig);
     tunables = {
@@ -122,6 +134,9 @@ export async function loadTunables(): Promise<Tunables> {
         DEFAULTS.autoOnDeviceMaxChars,
       shieldChunkChars:
         getValue(remoteConfig, 'shield_chunk_chars').asNumber() || DEFAULTS.shieldChunkChars,
+      searchSources: getValue(remoteConfig, 'search_sources_enabled').asBoolean(),
+      cloudVoice: getValue(remoteConfig, 'cloud_voice_enabled').asBoolean(),
+      ttsModel: getValue(remoteConfig, 'tts_model').asString() || DEFAULTS.ttsModel,
     };
   } catch (e) {
     console.info('[Kiakia] Remote Config unavailable, using defaults.', e);

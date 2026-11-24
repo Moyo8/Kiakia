@@ -3,7 +3,14 @@ import { InferenceMode } from 'firebase/ai';
 import { decideRoute, isBlocked, type Route } from './router';
 import { chunkText } from './engine';
 
-const ctx = { online: true, device: 'available' as const, chars: 1000, autoOnDeviceMaxChars: 2500 };
+const ctx = {
+  online: true,
+  device: 'available' as const,
+  chars: 1000,
+  autoOnDeviceMaxChars: 2500,
+  langName: 'English',
+  langOnDevice: true,
+};
 const mode = (r: ReturnType<typeof decideRoute>) => (isBlocked(r) ? 'blocked' : (r as Route).mode);
 
 describe('router', () => {
@@ -28,6 +35,26 @@ describe('router', () => {
 
   it('best quality prefers the cloud', () => {
     expect(mode(decideRoute('best', ctx))).toBe(InferenceMode.PREFER_IN_CLOUD);
+  });
+});
+
+describe('language routing', () => {
+  const yoruba = { ...ctx, langName: 'Yoruba', langOnDevice: false };
+
+  it('sends languages Gemini Nano cannot write to the cloud', () => {
+    expect(mode(decideRoute('auto', yoruba))).toBe(InferenceMode.ONLY_IN_CLOUD);
+    expect(mode(decideRoute('best', yoruba))).toBe(InferenceMode.ONLY_IN_CLOUD);
+  });
+
+  it('blocks them in Private mode and offline, explaining why', () => {
+    const p = decideRoute('private', yoruba);
+    expect(isBlocked(p) && p.blocked).toMatch(/can't write Yoruba/);
+    const off = decideRoute('auto', { ...yoruba, online: false });
+    expect(isBlocked(off) && off.blocked).toMatch(/offline/);
+  });
+
+  it('keeps supported languages on-device as before', () => {
+    expect(mode(decideRoute('auto', { ...ctx, langName: 'French' }))).toBe(InferenceMode.PREFER_ON_DEVICE);
   });
 });
 

@@ -2,11 +2,15 @@
 export interface LedgerEntry {
   id: number;
   at: Date;
-  step: 'Shield' | 'Explain' | 'Follow-up';
+  step: 'Shield' | 'Explain' | 'Follow-up' | 'Voice';
   where: 'device' | 'cloud';
   detail: string;
   /** Characters sent off the device (0 when on-device). */
   sentChars: number;
+  /** Estimated mobile data used by a cloud call. */
+  dataBytes?: number;
+  /** Estimated data an on-device answer saved (what the cloud call would have cost). */
+  savedBytes?: number;
   /** Number of private details replaced by placeholders before this call. */
   withheld: number;
   /** Exactly what left the device, for inspection. */

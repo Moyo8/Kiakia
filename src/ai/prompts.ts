@@ -77,15 +77,27 @@ End with one line saying this is general information, not legal advice.`,
 ## What to do next`,
 };
 
-export function analysisPrompt(kind: DocKind, redactedDoc: string): string {
-  return `${TASKS[kind]}
+/** Instruction to answer in the reader's language, keeping jargon understandable. */
+function languageRule(langName: string): string {
+  if (langName === 'English') return '';
+  return `\nLanguage: write your whole answer in ${langName}, using simple everyday words. Translate the section headings into ${langName} too. When a medical, legal or money term has no common ${langName} word, write the English term once and explain it in ${langName}.\n`;
+}
 
+/** Repeated last: models weigh the end of a prompt most, and earlier turns may be in another language. */
+function languageReminder(langName: string): string {
+  if (langName === 'English') return '';
+  return `\n\nWrite the answer in ${langName} only, headings included, even if earlier text is in another language.`;
+}
+
+export function analysisPrompt(kind: DocKind, redactedDoc: string, langName = 'English'): string {
+  return `${TASKS[kind]}
+${languageRule(langName)}
 ${TOKEN_RULES}
 
 DOCUMENT:
 """
 ${redactedDoc}
-"""`;
+"""${languageReminder(langName)}`;
 }
 
 export interface Turn {
@@ -98,6 +110,7 @@ export function followUpPrompt(
   redactedDoc: string,
   history: Turn[],
   question: string,
+  langName = 'English',
 ): string {
   const past = history
     .slice(-3)
@@ -105,14 +118,35 @@ export function followUpPrompt(
     .join('\n\n');
   const role = DOC_KINDS.find((k) => k.id === kind)?.label.toLowerCase() ?? 'private';
   return `You are answering follow-up questions about a ${role} document. Answer the user's question briefly and in plain language, using only the document and conversation below. If the document doesn't say, say so.
-
+${languageRule(langName)}
 ${TOKEN_RULES}
 
 DOCUMENT:
 """
 ${redactedDoc}
 """
-${past ? `\nCONVERSATION SO FAR:\n${past}\n` : ''}
+${past ? `\nCONVERSATION SO FAR:\n${past}\n` : ''}${languageReminder(langName)}
+
 User: ${question}
 Assistant:`;
+}
+
+/* ---------------- Voice (cloud) ---------------- */
+
+/**
+ * Rewrite a redacted answer for a cloud voice: no formatting, and every placeholder
+ * replaced by a neutral phrase, so the audio can't contain a private detail.
+ */
+export function speakablePrompt(redactedAnswer: string, langName: string): string {
+  return `Rewrite the TEXT so it can be read aloud in ${langName} by a voice assistant.
+- Remove headings symbols, bullet markers, bold and any other formatting; keep the meaning.
+- Replace every placeholder token such as [PERSON_1], [DATE_2], [ID_1], [ORG_1] or [ADDRESS_1] with a short neutral phrase in ${langName}, like "the patient", "your doctor", "the date on the letter", "your reference number", "the hospital" or "the address".
+- Never invent names, numbers or dates.
+- Keep it under 230 words.
+Reply with the rewritten text only.
+
+TEXT:
+"""
+${redactedAnswer}
+"""`;
 }

@@ -18,11 +18,16 @@ export type DeviceStatus =
   | 'downloading'
   | 'available';
 
-/** Shared with the Firebase hybrid models so both ask Chrome the same question. */
-export const ON_DEVICE_CREATE_OPTIONS = {
-  expectedInputs: [{ type: 'text' as const, languages: ['en'] }],
-  expectedOutputs: [{ type: 'text' as const, languages: ['en'] }],
-};
+/**
+ * Session options for Gemini Nano: English instructions in, `outputLang` out. Shared with
+ * the Firebase hybrid models so both ask Chrome the same question.
+ */
+export function createOptionsFor(outputLang = 'en') {
+  return {
+    expectedInputs: [{ type: 'text' as const, languages: ['en'] }],
+    expectedOutputs: [{ type: 'text' as const, languages: [outputLang] }],
+  };
+}
 
 interface LanguageModelStatic {
   availability(options?: unknown): Promise<string>;
@@ -32,11 +37,16 @@ function languageModel(): LanguageModelStatic | undefined {
   return (globalThis as { LanguageModel?: LanguageModelStatic }).LanguageModel;
 }
 
-export async function checkDevice(): Promise<DeviceStatus> {
+/**
+ * Ask Chrome whether Gemini Nano can serve a request that writes `outputLang`. Chrome
+ * answers 'unavailable' for languages its on-device model doesn't support, so this is
+ * also how Kiakia decides which languages can stay on the device.
+ */
+export async function checkDevice(outputLang = 'en'): Promise<DeviceStatus> {
   const LM = languageModel();
   if (!LM) return 'unsupported';
   try {
-    const a = await LM.availability(ON_DEVICE_CREATE_OPTIONS);
+    const a = await LM.availability(createOptionsFor(outputLang));
     if (a === 'available' || a === 'downloadable' || a === 'downloading') return a;
     return 'unavailable';
   } catch {
@@ -52,8 +62,8 @@ export class PrivacyGuardError extends Error {
 }
 
 /** Throws unless Gemini Nano can serve a request on this device right now. */
-export async function assertOnDevice(): Promise<void> {
-  const status = await checkDevice();
+export async function assertOnDevice(outputLang = 'en'): Promise<void> {
+  const status = await checkDevice(outputLang);
   if (status !== 'available') {
     throw new PrivacyGuardError(
       `On-device model is ${status}; refusing to run a private step anywhere else.`,

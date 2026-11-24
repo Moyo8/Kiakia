@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { ShieldResult } from '../ai/engine';
 import type { Route, RouteBlocked } from '../ai/router';
+import { LANGUAGES, type Language } from '../languages';
 import { ENTITY_LABELS, ENTITY_TYPES, type EntityType, type Span } from '../privacy/types';
 import { Icon } from './Icon';
 
@@ -17,6 +18,10 @@ interface Props {
   onAddPhrase: (phrase: string, type: EntityType) => void;
   redactedPreview: string;
   route: Route | RouteBlocked;
+  lang: Language;
+  onLang: (l: Language) => void;
+  /** One line on whether Gemini Nano can write the chosen language. */
+  langNote: string;
   canAsk: boolean;
   askDisabledReason?: string;
   onAsk: () => void;
@@ -140,6 +145,21 @@ export function Review(p: Props) {
             <Icon name="eye" size={14} /> {showPreview ? 'Hide' : 'Show'} exactly what the AI will see
           </button>
           {showPreview && <pre className="preview">{p.redactedPreview}</pre>}
+
+          <h3>Explain it in</h3>
+          <select
+            className="lang-select"
+            value={p.lang.code}
+            onChange={(e) => p.onLang(LANGUAGES.find((l) => l.code === e.target.value)!)}
+            aria-label="Language for the explanation"
+          >
+            {LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.native === l.name ? l.name : `${l.native} (${l.name})`}
+              </option>
+            ))}
+          </select>
+          {p.langNote && <p className="muted small lang-note">{p.langNote}</p>}
 
           <div className={`route ${blocked ? 'route-blocked' : ''}`}>
             {blocked ? (

@@ -23,6 +23,10 @@ export interface RouteContext {
   chars: number;
   /** Remote Config threshold for Auto routing. */
   autoOnDeviceMaxChars: number;
+  /** Language the answer must be written in. */
+  langName: string;
+  /** Chrome says Gemini Nano can write that language. */
+  langOnDevice: boolean;
 }
 
 /**
@@ -31,9 +35,17 @@ export interface RouteContext {
  * The private shield step never goes through this router: it is always on-device.
  */
 export function decideRoute(pref: Preference, ctx: RouteContext): Route | RouteBlocked {
-  const nano = ctx.device === 'available';
+  const nanoReady = ctx.device === 'available';
+  // Gemini Nano is here but can't write this language (Chrome supports only a few).
+  const langBlocked = nanoReady && !ctx.langOnDevice;
+  const nano = nanoReady && ctx.langOnDevice;
+  const lang = ctx.langName;
 
   if (pref === 'private') {
+    if (langBlocked)
+      return {
+        blocked: `Gemini Nano can't write ${lang} yet, so Private mode can't answer in ${lang}. Pick a language it supports, like English, or switch to Auto: the cloud would only see the redacted text.`,
+      };
     if (!nano)
       return {
         blocked:
@@ -47,6 +59,10 @@ export function decideRoute(pref: Preference, ctx: RouteContext): Route | RouteB
   }
 
   if (!ctx.online) {
+    if (langBlocked)
+      return {
+        blocked: `You're offline, and ${lang} answers need the cloud because Gemini Nano can't write ${lang} yet. Pick English to get an answer on this device now.`,
+      };
     if (!nano)
       return {
         blocked:
@@ -56,6 +72,14 @@ export function decideRoute(pref: Preference, ctx: RouteContext): Route | RouteB
       mode: InferenceMode.ONLY_ON_DEVICE,
       label: 'Offline · on-device',
       reason: "You're offline, so Gemini Nano answers on this device.",
+    };
+  }
+
+  if (langBlocked) {
+    return {
+      mode: InferenceMode.ONLY_IN_CLOUD,
+      label: `Cloud · ${lang}`,
+      reason: `Gemini Nano can't write ${lang} yet, so Gemini in the cloud writes the answer from the redacted text.`,
     };
   }
 

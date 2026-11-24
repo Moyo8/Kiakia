@@ -3,42 +3,71 @@ import {
   getGenerativeModel,
   InferenceMode,
   InferenceSource,
+  ResponseModality,
   type GenerativeModel,
+  type GroundingMetadata,
 } from 'firebase/ai';
 import { getAILogic, getTunables } from '../firebase';
 import { findPatternSpans } from '../privacy/detectors';
 import { expandSpans, findOccurrences } from '../privacy/spans';
 import { ENTITY_TYPES, type EntityType, type Span } from '../privacy/types';
-import { assertOnDevice, ON_DEVICE_CREATE_OPTIONS, PrivacyGuardError } from './onDevice';
-import { SHIELD_SCHEMA, shieldPrompt } from './prompts';
+import { assertOnDevice, createOptionsFor, PrivacyGuardError } from './onDevice';
+import { SHIELD_SCHEMA, shieldPrompt, speakablePrompt } from './prompts';
 
 /* ---------------- Models ---------------- */
 
 const models = new Map<string, GenerativeModel>();
 
+interface ModelOptions {
+  /** Constrain on-device output to the shield's JSON schema. */
+  json?: boolean;
+  /** Language Gemini Nano is asked to write (BCP-47). */
+  lang?: string;
+  /** Ground cloud answers with Google Search. Ignored on-device. */
+  grounding?: boolean;
+}
+
 /**
- * One Firebase AI Logic hybrid model per (mode, cloud model, output format). The same
- * SDK call runs on Gemini Nano in Chrome or on Gemini in the cloud, depending on mode.
+ * One Firebase AI Logic hybrid model per configuration. The same SDK call runs on Gemini
+ * Nano in Chrome or on Gemini in the cloud, depending on mode.
  */
-function hybridModel(mode: InferenceMode, json = false): GenerativeModel {
+function hybridModel(mode: InferenceMode, opts: ModelOptions = {}): GenerativeModel {
   const { cloudModel } = getTunables();
-  const key = `${mode}|${cloudModel}|${json}`;
+  const { json = false, lang = 'en', grounding = false } = opts;
+  const key = `${mode}|${cloudModel}|${json}|${lang}|${grounding}`;
   let m = models.get(key);
   if (!m) {
     m = getGenerativeModel(getAILogic(), {
       mode,
       onDeviceParams: {
-        createOptions: structuredClone(ON_DEVICE_CREATE_OPTIONS),
+        createOptions: createOptionsFor(lang),
         ...(json ? { promptOptions: { responseConstraint: SHIELD_SCHEMA } } : {}),
       },
       inCloudParams: {
         model: cloudModel,
         generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
+        ...(grounding ? { tools: [{ googleSearch: {} }] } : {}),
       },
     });
     models.set(key, m);
   }
   return m;
+}
+
+/* ---------------- Data use (estimates) ---------------- */
+
+const utf8 = (s: string) => new TextEncoder().encode(s).length;
+/** Rough HTTP header overhead per request, including the App Check token. */
+const REQUEST_OVERHEAD = 1600;
+const RESPONSE_OVERHEAD = 700;
+
+/**
+ * Estimated bytes for one cloud text call. The browser hides exact sizes of cross-origin
+ * responses, so this is computed from the request body and the received JSON.
+ */
+export function estimateTextCallBytes(prompt: string, responseJson: string): number {
+  const body = JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }] });
+  return utf8(body) + REQUEST_OVERHEAD + utf8(responseJson) + RESPONSE_OVERHEAD;
 }
 
 /**
@@ -99,7 +128,7 @@ export function chunkText(text: string, size: number): string[] {
 async function shieldChunk(chunk: string): Promise<Array<{ text: string; type: EntityType }>> {
   // Fail closed: verify Gemini Nano is really here before the raw text goes anywhere.
   await assertOnDevice();
-  const result = await hybridModel(InferenceMode.ONLY_ON_DEVICE, true).generateContent(
+  const result = await hybridModel(InferenceMode.ONLY_ON_DEVICE, { json: true }).generateContent(
     shieldPrompt(chunk),
   );
   if (result.response.inferenceSource !== InferenceSource.ON_DEVICE) {
@@ -160,22 +189,33 @@ export interface Answer {
   text: string;
   source: InferenceSource;
   ms: number;
+  /** Search grounding, when the answer came from the cloud with sources on. */
+  grounding?: GroundingMetadata;
+  /** Estimated data used (cloud), or that an on-device answer saved. */
+  bytes: number;
 }
 
 export async function streamAnswer(
   mode: InferenceMode,
   prompt: string,
   onUpdate: (textSoFar: string, source: InferenceSource | undefined) => void,
+  opts: { lang?: string; grounding?: boolean } = {},
 ): Promise<Answer> {
   const t0 = performance.now();
+  const lang = opts.lang ?? 'en';
   // "On-device only" must mean on-device even in browsers where the SDK can't enforce it.
-  if (mode === InferenceMode.ONLY_ON_DEVICE) await assertOnDevice();
+  if (mode === InferenceMode.ONLY_ON_DEVICE) await assertOnDevice(lang);
 
-  const result = await hybridModel(mode).generateContentStream(prompt);
+  const result = await hybridModel(mode, { lang, grounding: opts.grounding }).generateContentStream(prompt);
   let text = '';
+  let raw = '';
   let source: InferenceSource | undefined;
+  let grounding: GroundingMetadata | undefined;
   for await (const chunk of result.stream) {
     source ??= chunk.inferenceSource;
+    // The SDK's aggregate keeps only the last chunk's grounding; keep any we see.
+    grounding = chunk.candidates?.[0]?.groundingMetadata ?? grounding;
+    raw += JSON.stringify({ candidates: chunk.candidates, usageMetadata: chunk.usageMetadata });
     try {
       text += chunk.text();
     } catch {
@@ -188,7 +228,76 @@ export async function streamAnswer(
     text,
     source: final.inferenceSource ?? source ?? InferenceSource.IN_CLOUD,
     ms: performance.now() - t0,
+    grounding: final.candidates?.[0]?.groundingMetadata ?? grounding,
+    bytes: estimateTextCallBytes(prompt, raw || JSON.stringify({ text })),
   };
+}
+
+/* ---------------- Cloud voice ---------------- */
+
+export interface CloudVoice {
+  url: string;
+  /** Exactly what was sent to the voice model: no names, no numbers. */
+  spokenText: string;
+  bytes: number;
+}
+
+/**
+ * Turn a redacted answer into audio without revealing anything private:
+ * 1. a text call rewrites it for listening, replacing placeholders with neutral words
+ *    ("the patient", "your reference number") in the target language;
+ * 2. Gemini TTS speaks that text. The audio never contains a real name or number.
+ */
+export async function cloudVoice(redactedAnswer: string, langName: string): Promise<CloudVoice> {
+  const { ttsModel } = getTunables();
+  const prompt = speakablePrompt(redactedAnswer, langName);
+  const rewrite = await hybridModel(InferenceMode.ONLY_IN_CLOUD).generateContent(prompt);
+  const spokenText = rewrite.response.text().trim();
+  let bytes = estimateTextCallBytes(prompt, JSON.stringify(rewrite.response.candidates ?? []));
+
+  const tts = getGenerativeModel(getAILogic(), {
+    model: ttsModel,
+    // Gemini 3.8 TTS rejects temperature/top-k/system instructions: only audio settings.
+    generationConfig: {
+      responseModalities: [ResponseModality.AUDIO],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } },
+    },
+  });
+  const res = await tts.generateContent(spokenText);
+  const part = res.response.inlineDataParts()?.[0]?.inlineData;
+  if (!part?.data) throw new Error('The voice model returned no audio.');
+  const audio: Uint8Array<ArrayBuffer> = Uint8Array.from(atob(part.data), (c) => c.charCodeAt(0));
+  const wav = /wav/i.test(part.mimeType) ? audio : withWavHeader(audio, 24000);
+  bytes += utf8(spokenText) + REQUEST_OVERHEAD + part.data.length + RESPONSE_OVERHEAD;
+  return {
+    url: URL.createObjectURL(new Blob([wav], { type: 'audio/wav' })),
+    spokenText,
+    bytes,
+  };
+}
+
+/** Wrap raw 16-bit mono PCM in a WAV header (streaming TTS returns headerless PCM). */
+function withWavHeader(pcm: Uint8Array, sampleRate: number): Uint8Array<ArrayBuffer> {
+  const header = new ArrayBuffer(44);
+  const v = new DataView(header);
+  const str = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF');
+  v.setUint32(4, 36 + pcm.length, true);
+  str(8, 'WAVE');
+  str(12, 'fmt ');
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, sampleRate, true);
+  v.setUint32(28, sampleRate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  str(36, 'data');
+  v.setUint32(40, pcm.length, true);
+  const out = new Uint8Array(44 + pcm.length);
+  out.set(new Uint8Array(header), 0);
+  out.set(pcm, 44);
+  return out;
 }
 
 /** Plain-language error text for the UI. */
@@ -202,6 +311,8 @@ export function friendlyError(e: unknown): string {
       return 'The cloud model refused the request because App Check could not verify this app. If you are developing locally, register your App Check debug token (see README).';
     if (/api.?not.?enabled|PERMISSION_DENIED|has not been used/i.test(msg))
       return 'Firebase AI Logic isn’t enabled for this Firebase project yet. Run `npx firebase-tools init ailogic` (see README).';
+    if (/high demand|overloaded|UNAVAILABLE|INTERNAL|\b50[0-4]\b|parse-failed/i.test(msg))
+      return 'Google’s AI model is very busy right now. Kiakia already tried again; please try once more in a minute, or use Private mode if Gemini Nano is ready.';
     if (/quota|429|RESOURCE_EXHAUSTED/i.test(msg))
       return 'The cloud model is rate-limited right now. Try again in a minute, or switch to Private mode.';
     if (/fetch|network|Failed to fetch/i.test(msg))

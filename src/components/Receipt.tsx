@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import type { LedgerEntry } from '../ledger';
+import { formatBytes } from './format';
 import { Icon } from './Icon';
 
 export function Receipt({ entries }: { entries: LedgerEntry[] }) {
   const [open, setOpen] = useState<number | null>(null);
   const cloud = entries.filter((e) => e.where === 'cloud');
   const sent = cloud.reduce((n, e) => n + e.sentChars, 0);
+  const used = entries.reduce((n, e) => n + (e.dataBytes ?? 0), 0);
+  const saved = entries.reduce((n, e) => n + (e.savedBytes ?? 0), 0);
   return (
     <section className="card receipt" aria-labelledby="receipt-title">
       <h2 id="receipt-title">
@@ -29,6 +32,16 @@ export function Receipt({ entries }: { entries: LedgerEntry[] }) {
               <dd className="zero">0</dd>
             </div>
           </dl>
+          <div className="data-row">
+            <span>
+              Mobile data used <strong>≈ {formatBytes(used)}</strong>
+            </span>
+            {saved > 0 && (
+              <span className="data-saved">
+                saved on-device <strong>≈ {formatBytes(saved)}</strong>
+              </span>
+            )}
+          </div>
           {cloud.length > 0 && (
             <p className="muted small">
               {sent.toLocaleString()} characters of redacted text left this device.
@@ -47,6 +60,8 @@ export function Receipt({ entries }: { entries: LedgerEntry[] }) {
                   </time>
                 </div>
                 <p className="small">{e.detail}</p>
+                {e.dataBytes ? <p className="small muted">≈ {formatBytes(e.dataBytes)} of data</p> : null}
+                {e.savedBytes ? <p className="small data-saved">0 KB used · saved ≈ {formatBytes(e.savedBytes)}</p> : null}
                 {e.withheld > 0 && (
                   <p className="small muted">{e.withheld} private details replaced with placeholders</p>
                 )}

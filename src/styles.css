@@ -216,3 +216,19 @@ select, input { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--l
 .download-help.stalled { background: var(--warn-soft); color: var(--warn); }
 .download-help ul { margin: 8px 0 0; padding-left: 1.2em; display: grid; gap: 4px; }
 .download-help code { font-weight: 600; }
+
+/* ---------- Language, data, voice, sources ---------- */
+.lang-select { width: 100%; }
+.lang-note { margin-top: 6px; }
+.data { font-size: 0.75rem; color: var(--muted); background: var(--surface-2); border-radius: 999px; padding: 2px 8px; }
+.data-saved { color: var(--device); }
+.data.data-saved { background: var(--device-soft); }
+.data-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 0.82rem; margin: 4px 0 6px; }
+.listen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.listen .secondary { font-weight: 500; font-size: 0.85rem; }
+.sources { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 0.85rem; }
+.sources h4 { margin: 0 0 4px; font-size: 0.85rem; }
+.sources ol { margin: 0 0 8px; padding-left: 1.4em; display: grid; gap: 2px; }
+.sources a { color: var(--accent); word-break: break-word; }
+.search-suggestions { margin: 6px 0; }
+.error.small { padding: 4px 8px; font-size: 0.8rem; }

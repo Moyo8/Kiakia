@@ -1,8 +1,10 @@
-# Kiakia: private AI help with sensitive documents
+# Kiakia: private help with official letters, in your language
 
-**Ask AI about your medical, insurance and legal letters without giving away who you are.**
+**Understand medical, insurance and legal letters in Yoruba, Hausa, Igbo, Pidgin, Twi, Swahili, French and more, without giving away who you are and without burning your data.**
 
-Kiakia finds the names, dates, record numbers and addresses in a document **on your device** with Gemini Nano. It swaps them for placeholders like `[PERSON_1]`, and only then lets an AI read it. Answers come back with your details filled in, locally. A live *privacy receipt* shows every AI call, where it ran and exactly what left the device.
+Kiakia finds the names, dates, record numbers and addresses in a document **on your device** with Gemini Nano. It swaps them for placeholders like `[PERSON_1]`, and only then lets an AI read it. Answers come back in your language, with your details filled in locally, and can be read aloud. A live *privacy receipt* shows every AI call, where it ran, exactly what left the device, and how much mobile data it used.
+
+*Kíákíá* is Yoruba for "quickly".
 
 Built for [#BuildHybridAI 2026](https://firebasehybridaihackathon.devpost.com/) with the **Firebase AI Logic hybrid inference SDK** (Web / Chrome).
 
@@ -10,13 +12,13 @@ Built for [#BuildHybridAI 2026](https://firebasehybridaihackathon.devpost.com/) 
 
 ## The problem
 
-People hold their most confusing paperwork in their most private documents: lab results, insurance denials, eviction notices, immigration letters. AI chatbots are very good at explaining these, but using one means uploading your name, date of birth, medical record number and home address to a server.
+In much of West Africa, and in diaspora families everywhere, the letters that matter most arrive in formal English or French: lab results, hospital bills, insurance and HMO decisions, tenancy notices, immigration letters. Many of the people reading them think in Yoruba, Hausa, Igbo, Pidgin or Twi, and pay for every megabyte of mobile data.
 
-- Patients paste lab reports into chatbots to find out whether "Ferritin 8 ng/mL LOW" is serious.
-- Families facing a claim denial or an eviction notice need to know their deadline and their options *today*.
-- Clinics, legal-aid volunteers and caseworkers want AI help but can't send client identifiers to a third-party cloud.
+- A patient wants to know whether "Ferritin 8 ng/mL LOW" is serious, and to ask the question in Yoruba.
+- A family facing a claim denial or an eviction notice needs the deadline and their options *today*, explained in the language they speak at home.
+- A community health worker or legal-aid volunteer wants AI help but can't send a client's name and record number to a server.
 
-The usual choice is *privacy or capability*. Kiakia uses hybrid inference to give both.
+AI chatbots can explain these letters, but only if you upload your name, date of birth and record numbers, read English, and spend data on every question. Kiakia uses hybrid inference so you don't have to choose between privacy, your language and your data bundle.
 
 ## How Kiakia uses hybrid inference
 
@@ -43,7 +45,10 @@ flowchart LR
 | **Explain** a short document | Gemini Nano, cloud fallback | `PREFER_ON_DEVICE` | Instant and free. Input is already redacted, so fallback is safe. |
 | **Explain** a long document | Gemini in the cloud, on-device fallback | `PREFER_IN_CLOUD` | Larger context and better reasoning, on redacted text only. |
 | **Offline**, or **Private** mode | Gemini Nano only | `ONLY_ON_DEVICE` | Works with no connection; nothing leaves the device. |
-| **Follow-up questions** | Routed the same way | per question length | Questions are redacted on-device too (known values + patterns). |
+| **Answers in a language Gemini Nano can't write** (e.g. Yoruba, Hausa, Igbo) | Gemini in the cloud | `ONLY_IN_CLOUD` | Kiakia asks Chrome (`LanguageModel.availability()` with the target language) whether Nano can write it. If not, the redacted text goes to the cloud; Private mode and offline explain why instead. |
+| **Follow-up questions** | Routed the same way | per question length and language | Questions are redacted on-device too (known values, every part of known names, and patterns). |
+| **Sources** | Gemini in the cloud + Google Search grounding | cloud only | Search queries are written from the redacted text. Needs a grounding quota; without one, answers continue without sources. |
+| **Read aloud** | A voice on the device, else Gemini TTS | Web Speech API / `gemini-3.8-flash-tts` | Local voices read the answer with your details. The cloud voice gets a rewrite with neutral words ("the patient") in place of every placeholder. |
 
 Every answer shows a badge from the SDK's `inferenceSource` (*Answered on this device · Gemini Nano* or *Answered by Gemini in the cloud · saw redacted text only*). If the SDK falls back, Kiakia says so.
 
@@ -53,13 +58,23 @@ In the Web SDK, `InferenceMode.ONLY_ON_DEVICE` is enforced by an on-device adapt
 
 For most apps that's a reasonable default. For a privacy filter it would upload the raw document. So Kiakia **fails closed**: [`assertOnDevice()`](src/ai/onDevice.ts) checks `LanguageModel.availability()` itself before every on-device-only call. It also verifies `inferenceSource === 'on_device'` afterwards. If Gemini Nano isn't available, the Find step falls back to pattern detection, never to the cloud.
 
+### Two more privacy details
+
+- **Browser voices aren't always local.** In Chrome, voices named "Google …" are network voices: the text is sent to a server to be spoken. Kiakia reads answers with your real details, so it only uses voices with `localService === true` ([`src/voice.ts`](src/voice.ts)).
+- **Partial names in follow-ups.** A question like "what should jordan eat?" must not leak a first name the document had as "Jordan A. Rivera". The vault registers every part of each name, and first + last, under the same placeholder, matched case-insensitively ([`src/privacy/vault.ts`](src/privacy/vault.ts)).
+
 ## What's in the box
 
+- **Your language.** Explanations and follow-ups in English, Nigerian Pidgin, Yoruba, Hausa, Igbo, Twi, Swahili, French, Portuguese and Spanish, with headings translated and jargon explained in English once.
+- **Data meter.** Each answer shows the mobile data it used, or "0 KB · saved ≈ N KB" when Gemini Nano answered on the device. The receipt totals both. (Browsers hide exact cross-origin sizes, so these are estimates from the request and response payloads.)
+- **Read aloud.** On-device voices where the system has one; otherwise a cloud voice for Hausa, Igbo, Twi, Swahili, French, Portuguese, Spanish and English, with its size shown. Yoruba and Pidgin have no voice yet, and Kiakia says so.
+- **Sources.** With a grounding quota, cloud answers cite web pages inline ([1], [2]) and show Google's Search suggestions, as the grounding terms require.
+- **Resilient to busy models.** Google-side "high demand" errors and cut-off streams are retried automatically.
 - **Hybrid shield.** Deterministic detectors handle emails, phones, SSNs, Luhn-checked cards, IBANs, labeled record, policy and claim numbers, dates, addresses, PO boxes and labeled names. Gemini Nano adds what patterns miss. Every model detection is checked against the source text to rule out hallucinated entities. The identifier categories are modeled on the HIPAA Safe Harbor list.
 - **Human in the loop.** Click any highlight to keep it visible, switch whole categories off, or add a phrase. *Show exactly what the AI will see* displays the redacted text before anything is sent.
 - **Consistent placeholders.** The same value always becomes the same token, and a later "Mr. Rivera" shares Jordan A. Rivera's token. The model is told to keep tokens verbatim. Output is restored locally, and dropped brackets or changed case are tolerated.
 - **Privacy receipt.** A log of every AI step: device or cloud, characters sent, details withheld, and an *Inspect what was sent* view.
-- **Remote Config.** The cloud model name, the Auto-routing threshold and the shield chunk size can change without a redeploy.
+- **Remote Config.** The cloud model, Auto-routing threshold, shield chunk size and TTS model can change without a redeploy. `search_sources_enabled` and `cloud_voice_enabled` switch off features that may cost money, e.g. when a paid quota ends.
 - **App Check** with reCAPTCHA Enterprise, plus **limited-use tokens** for replay protection on AI requests.
 - **Nothing stored.** No database, no accounts, no analytics. The vault mapping placeholders to real values exists only in the open tab.
 
@@ -69,7 +84,7 @@ For most apps that's a reasonable default. For a privacy filter it would upload 
 |---|---|---|
 | **Firebase AI Logic** (hybrid inference, Gemini Developer API) | All model calls, on-device and cloud | [`src/ai/engine.ts`](src/ai/engine.ts), [`src/firebase.ts`](src/firebase.ts) |
 | **App Check** (reCAPTCHA Enterprise + debug provider for development) | Protects AI Logic; limited-use tokens | [`src/firebase.ts`](src/firebase.ts) |
-| **Remote Config** | Cloud model, routing threshold, chunk size | [`src/firebase.ts`](src/firebase.ts), [`remoteconfig.template.json`](remoteconfig.template.json) |
+| **Remote Config** | Cloud and TTS models, routing threshold, chunk size, on/off switches for sources and cloud voice | [`src/firebase.ts`](src/firebase.ts), [`remoteconfig.template.json`](remoteconfig.template.json) |
 | **Hosting** | Serves the app | [`firebase.json`](firebase.json) |
 
 The core hybrid call ([`src/ai/engine.ts`](src/ai/engine.ts)):
@@ -153,7 +168,10 @@ src/
 
 - Detection can miss things, so Kiakia asks you to review the highlights before anything is sent. Context can still identify someone ("the only cardiologist in a small town"), and no automatic redaction is perfect.
 - Gemini Nano has a small context window. Long documents are scanned in slices, and Auto routing sends long *redacted* documents to the cloud.
-- On-device inference needs desktop Chrome with Gemini Nano. Other browsers get the pattern shield and cloud answers.
+- On-device inference needs desktop Chrome with Gemini Nano, a one-time download of a few GB that Chrome only fetches on an unmetered connection (for example free Wi-Fi). After that, on-device answers use no data. Other browsers get the pattern shield and cloud answers.
+- Gemini Nano writes only a few languages, so Yoruba, Hausa, Igbo and the other West African languages always need the cloud (on redacted text).
+- Sources need a Google Search grounding quota; on the free plan, answers come without them.
+- Cloud voice audio is about 4 MB per minute of speech. Data figures are estimates.
 - Kiakia gives general information, not medical, legal or financial advice.
 
 ## License

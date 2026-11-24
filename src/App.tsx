@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { InferenceSource } from 'firebase/ai';
-import { friendlyError, runShield, streamAnswer, type ShieldResult } from './ai/engine';
+import { cloudVoice, friendlyError, runShield, streamAnswer, type ShieldResult } from './ai/engine';
+import { checkDevice } from './ai/onDevice';
 import { analysisPrompt, followUpPrompt, type DocKind, type Turn } from './ai/prompts';
 import { decideRoute, isBlocked, type Preference, type Route } from './ai/router';
 import { getTunables, isConfigured, loadTunables } from './firebase';
 import { useDevice, useOnline } from './hooks';
+import { languageByCode, type Language } from './languages';
 import { newEntry, type LedgerEntry } from './ledger';
 import { findPatternSpans } from './privacy/detectors';
 import { expandSpans, findOccurrences, mergeSpans } from './privacy/spans';
@@ -16,6 +18,21 @@ import { Icon } from './components/Icon';
 import { Receipt } from './components/Receipt';
 import { Review, spanKey } from './components/Review';
 import { StatusBar } from './components/StatusBar';
+
+const LANG_KEY = 'kiakia.lang';
+
+/** Google-side hiccups worth retrying: overload, 5xx, a stream cut off mid-way. */
+const isTransient = (msg: string) =>
+  /high demand|overloaded|UNAVAILABLE|INTERNAL|\b50[0-4]\b|parse-failed|Failed to parse stream/i.test(msg);
+const isQuota = (msg: string) => /quota|RESOURCE_EXHAUSTED|\b429\b|billing/i.test(msg);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+function savedLanguage(): Language {
+  try {
+    return languageByCode(localStorage.getItem(LANG_KEY) ?? 'en');
+  } catch {
+    return languageByCode('en');
+  }
+}
 
 type Stage = 'compose' | 'review' | 'answer';
 
@@ -45,6 +62,16 @@ export default function App() {
   const [doc, setDoc] = useState('');
   const [kind, setKind] = useState<DocKind>('medical');
   const [pref, setPref] = useState<Preference>('auto');
+  const [lang, setLangState] = useState<Language>(savedLanguage);
+  const [langOnDevice, setLangOnDevice] = useState(false);
+  const setLang = (l: Language) => {
+    setLangState(l);
+    try {
+      localStorage.setItem(LANG_KEY, l.code);
+    } catch {
+      /* private mode: just don't remember it */
+    }
+  };
 
   const [shield, setShield] = useState<ShieldResult | null>(null);
   const [scanning, setScanning] = useState<{ done: number; total: number } | null>(null);
@@ -55,9 +82,29 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [busy, setBusy] = useState(false);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+  // Search grounding needs a paid quota; after one refusal, stop asking this session.
+  const groundingOk = useRef(true);
   const log = useCallback((e: Omit<LedgerEntry, 'id' | 'at'>) => setLedger((l) => [...l, newEntry(e)]), []);
 
   const nanoReady = isConfigured && device.status === 'available';
+
+  // Ask Chrome whether Gemini Nano can write the chosen language.
+  useEffect(() => {
+    if (!nanoReady) {
+      setLangOnDevice(false);
+      return;
+    }
+    let live = true;
+    void checkDevice(lang.code).then((s) => live && setLangOnDevice(s === 'available'));
+    return () => {
+      live = false;
+    };
+  }, [lang, nanoReady]);
+  const langNote = !nanoReady
+    ? ''
+    : langOnDevice
+      ? `Gemini Nano can write ${lang.name} on this device.`
+      : `Gemini Nano can't write ${lang.name} yet, so the cloud will write it from the redacted text.`;
 
   /* ---------- Step 1 → 2: shield on-device ---------- */
 
@@ -103,6 +150,8 @@ export default function App() {
       device: isConfigured ? device.status : 'unsupported',
       chars,
       autoOnDeviceMaxChars: tunables.autoOnDeviceMaxChars,
+      langName: lang.name,
+      langOnDevice,
     });
 
   const reviewRoute = routeFor(preview.length);
@@ -110,24 +159,64 @@ export default function App() {
   /* ---------- Answers ---------- */
 
   const runTurn = async (s: Session, route: Route, prompt: string, question?: ChatTurn['question']) => {
-    const turn: ChatTurn = { id: turnId++, question, answer: '', route, streaming: true };
+    const turn: ChatTurn = { id: turnId++, question, answer: '', route, lang, streaming: true };
     const update = (patch: Partial<ChatTurn>) =>
       setSession((cur) =>
         cur ? { ...cur, turns: cur.turns.map((t) => (t.id === turn.id ? { ...t, ...patch } : t)) } : cur,
       );
     setSession({ ...s, turns: [...s.turns, turn] });
     setBusy(true);
+    const ask = (grounding: boolean) =>
+      streamAnswer(route.mode, prompt, (text, source) => update({ answer: text, source }), {
+        lang: lang.code,
+        grounding,
+      });
     try {
-      const ans = await streamAnswer(route.mode, prompt, (text, source) => update({ answer: text, source }));
-      update({ answer: ans.text, source: ans.source, streaming: false, ms: ans.ms });
+      let note: string | undefined;
+      let grounding = tunables.searchSources && groundingOk.current;
+      let ans;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          ans = await ask(grounding);
+          break;
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          if (e instanceof Error && e.name === 'PrivacyGuardError') throw e;
+          if (grounding && !isTransient(msg)) {
+            // Sources unavailable (usually no grounding quota on this plan): answer without them.
+            console.warn('[Kiakia] Grounded answer refused; continuing without sources.', msg);
+            groundingOk.current = false;
+            grounding = false;
+            note = isQuota(msg)
+              ? 'Sources need a paid quota on this Firebase project, so answers come without them for now.'
+              : 'Sources weren’t available, so this answer has none.';
+          } else if (attempt < 2 && isTransient(msg)) {
+            await sleep(1500 * (attempt + 1));
+          } else {
+            throw e;
+          }
+          update({ answer: '', source: undefined });
+        }
+      }
       const cloud = ans.source === InferenceSource.IN_CLOUD;
+      update({
+        answer: ans.text,
+        source: ans.source,
+        streaming: false,
+        ms: ans.ms,
+        bytes: ans.bytes,
+        grounding: cloud ? ans.grounding : undefined,
+        note,
+      });
       log({
         step: question ? 'Follow-up' : 'Explain',
         where: cloud ? 'cloud' : 'device',
-        detail: `${route.label} → ran ${cloud ? `in the cloud (${tunables.cloudModel})` : 'on this device (Gemini Nano)'}.`,
+        detail: `${route.label} → ran ${cloud ? `in the cloud (${tunables.cloudModel})` : 'on this device (Gemini Nano)'}, in ${lang.name}.`,
         sentChars: cloud ? prompt.length : 0,
         withheld: s.vault.size,
         payload: cloud ? prompt : undefined,
+        dataBytes: cloud ? ans.bytes : 0,
+        savedBytes: cloud ? 0 : ans.bytes,
       });
     } catch (e) {
       update({ streaming: false, error: friendlyError(e) });
@@ -136,13 +225,27 @@ export default function App() {
     }
   };
 
+  const onCloudVoice = async (t: ChatTurn) => {
+    const v = await cloudVoice(t.answer, t.lang.name);
+    log({
+      step: 'Voice',
+      where: 'cloud',
+      detail: `Cloud voice in ${t.lang.name} (${tunables.ttsModel}), made from a version with every placeholder replaced by neutral words.`,
+      sentChars: v.spokenText.length,
+      withheld: session?.vault.size ?? 0,
+      payload: v.spokenText,
+      dataBytes: v.bytes,
+    });
+    return v;
+  };
+
   const onAsk = () => {
     if (isBlocked(reviewRoute)) return;
     const vault = new Vault();
     const redacted = vault.redact(doc, activeSpans);
     const s: Session = { vault, redacted, turns: [] };
     setStage('answer');
-    void runTurn(s, reviewRoute, analysisPrompt(kind, redacted));
+    void runTurn(s, reviewRoute, analysisPrompt(kind, redacted, lang.name));
   };
 
   const onFollowUp = (raw: string) => {
@@ -153,7 +256,7 @@ export default function App() {
     const history: Turn[] = session.turns
       .filter((t) => !t.error)
       .map((t) => ({ question: t.question?.redacted ?? '(asked for an explanation)', answer: t.answer }));
-    const prompt = followUpPrompt(kind, session.redacted, history, redactedQ);
+    const prompt = followUpPrompt(kind, session.redacted, history, redactedQ, lang.name);
     const route = routeFor(prompt.length);
     if (isBlocked(route)) {
       const turn: ChatTurn = {
@@ -161,6 +264,7 @@ export default function App() {
         question: { raw, redacted: redactedQ },
         answer: '',
         route: null,
+        lang,
         streaming: false,
         error: route.blocked,
       };
@@ -196,7 +300,7 @@ export default function App() {
           </div>
           <div>
             <h1>Kiakia</h1>
-            <p>Private help with sensitive documents</p>
+            <p>Private help with official letters, in your language</p>
           </div>
         </div>
         <StatusBar
@@ -220,10 +324,11 @@ export default function App() {
 
       {stage === 'compose' && (
         <div className="hero">
-          <h2>Understand medical, insurance and legal letters with AI, without giving away who you are.</h2>
+          <h2>Understand medical, insurance and legal letters in your own language, without giving away who you are.</h2>
           <p>
-            Kiakia finds names, dates, ID numbers and addresses <strong>on your device</strong>, swaps them for
-            placeholders, and only then asks the AI. Answers come back with your details filled in, locally.
+            Kiakia finds names, dates, ID numbers and addresses <strong>on your device</strong> and swaps them for
+            placeholders before any AI sees the text. It answers in Yoruba, Hausa, Igbo, Pidgin, Twi, Swahili, French
+            and more, reads answers aloud, and shows how much mobile data each step uses.
           </p>
         </div>
       )}
@@ -284,6 +389,9 @@ export default function App() {
               }}
               redactedPreview={preview}
               route={reviewRoute}
+              lang={lang}
+              onLang={setLang}
+              langNote={langNote}
               canAsk={isConfigured && !isBlocked(reviewRoute) && !busy}
               askDisabledReason={askDisabledReason}
               onAsk={onAsk}
@@ -295,6 +403,11 @@ export default function App() {
               turns={session.turns}
               vault={session.vault}
               busy={busy}
+              online={online}
+              lang={lang}
+              onLang={setLang}
+              cloudVoiceEnabled={tunables.cloudVoice}
+              onCloudVoice={onCloudVoice}
               onAsk={onFollowUp}
               onRestart={restart}
               onBack={() => setStage('review')}
@@ -317,12 +430,17 @@ export default function App() {
                 stay in this tab’s memory and are never saved.
               </li>
               <li>
-                <Icon name="cloud" size={14} /> <strong>Explain</strong>: short documents are answered on-device;
-                long ones go to Gemini in the cloud as redacted text, with on-device fallback.
+                <Icon name="cloud" size={14} /> <strong>Explain</strong>: short documents are answered on-device for
+                0 KB of data; long ones, and languages Gemini Nano can’t write yet (like Yoruba or Hausa), go to Gemini
+                in the cloud as redacted text, with sources from Google Search.
               </li>
               <li>
                 <Icon name="shield" size={14} /> <strong>Restore</strong>: placeholders in the answer are filled
                 back in on your device.
+              </li>
+              <li>
+                <Icon name="speaker" size={14} /> <strong>Listen</strong>: read aloud by a voice on your device, or a
+                cloud voice that only gets a version with neutral words in place of your details.
               </li>
             </ol>
           </section>
