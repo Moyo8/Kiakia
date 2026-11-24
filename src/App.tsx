@@ -217,34 +217,6 @@ export default function App() {
         </p>
       )}
       {device.error && <p className="banner">Couldn’t download Gemini Nano: {device.error}</p>}
-      {isConfigured && device.status === 'downloading' && (
-        <div className={`download-help ${device.stalled ? 'stalled' : ''}`}>
-          <p>
-            <strong>
-              {device.stalled
-                ? 'The Gemini Nano download hasn’t moved for a few minutes.'
-                : 'Chrome is downloading Gemini Nano in the background.'}
-            </strong>{' '}
-            It’s a one-time download of a few GB. You can keep using Kiakia meanwhile: details are still found on this
-            device with patterns, and answers come from the cloud on redacted text.
-          </p>
-          {device.stalled && (
-            <ul>
-              <li>
-                Chrome only downloads on an <strong>unmetered</strong> connection. On Windows: Settings → Network &amp;
-                internet → Wi-Fi → your network → turn <em>Metered connection</em> off. On a Mac: turn off{' '}
-                <em>Low Data Mode</em> for the Wi-Fi network.
-              </li>
-              <li>You need at least 22 GB free on the drive Chrome is installed on.</li>
-              <li>Keep Chrome open and the computer awake until it finishes.</li>
-              <li>
-                See Chrome’s own status: open <code>chrome://components</code>, find <em>Optimization Guide On Device
-                Model</em> and click <em>Check for update</em>.
-              </li>
-            </ul>
-          )}
-        </div>
-      )}
 
       {stage === 'compose' && (
         <div className="hero">

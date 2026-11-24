@@ -35,11 +35,6 @@ export function StatusBar({ device, progress, onDownload, online, pref, onPref, 
             <Icon name="download" size={14} /> Download
           </button>
         )}
-        {device === 'downloading' && progress === null && configured && (
-          <button className="chip-action" onClick={onDownload}>
-            Show progress
-          </button>
-        )}
       </div>
       <div className={`chip ${online ? 'chip-good' : 'chip-warn'}`}>
         <Icon name={online ? 'wifi' : 'wifiOff'} />
