@@ -125,9 +125,12 @@ npm test         # privacy + routing unit tests
 ### 4. Deploy
 
 ```bash
-npm run build
-npx -y firebase-tools@latest deploy --only hosting
+npx -y firebase-tools@latest login
 ```
+```bash
+npm run deploy   # builds, then deploys Hosting + the Remote Config template
+```
+Add the Hosting domains (`<project>.web.app`, `<project>.firebaseapp.com`) to the reCAPTCHA key's allowed domains first, or App Check will reject the live site.
 
 ## Project layout
 

@@ -7,7 +7,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "deploy": "npm run build && npx -y firebase-tools@latest deploy --only hosting,remoteconfig"
   },
   "license": "Apache-2.0",
   "dependencies": {
