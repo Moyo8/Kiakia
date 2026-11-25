@@ -1,0 +1,68 @@
+# Builds, tests and deploys Kiakia to Firebase Hosting (https://kiakia-9254b.web.app)
+# on every push to main, or on demand from the Actions tab.
+#
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   FIREBASE_SERVICE_ACCOUNT_KIAKIA  JSON key of a service account with the roles
+#                                    "Firebase Hosting Admin" and "API Keys Viewer"
+#   KIAKIA_ENV                       the contents of .env.local (Firebase web config and
+#                                    reCAPTCHA Enterprise site key; no debug token)
+name: Deploy to Firebase Hosting
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-live
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check deploy secrets
+        id: check
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIAKIA }}
+          KIAKIA_ENV: ${{ secrets.KIAKIA_ENV }}
+        run: |
+          if [ -z "$SA" ] || [ -z "$KIAKIA_ENV" ]; then
+            echo "::warning::Deploy skipped: add the FIREBASE_SERVICE_ACCOUNT_KIAKIA and KIAKIA_ENV secrets (see the comment at the top of this file)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Write web config for the build
+        if: steps.check.outputs.ready == 'true'
+        env:
+          KIAKIA_ENV: ${{ secrets.KIAKIA_ENV }}
+        run: printf '%s\n' "$KIAKIA_ENV" > .env.production.local
+
+      - name: Build
+        run: npm run build
+
+      - name: Deploy to the live site
+        if: steps.check.outputs.ready == 'true'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIAKIA }}
+          projectId: kiakia-9254b
+          channelId: live
