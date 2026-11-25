@@ -2,7 +2,7 @@
 export interface LedgerEntry {
   id: number;
   at: Date;
-  step: 'Shield' | 'Explain' | 'Follow-up' | 'Voice';
+  step: 'Import' | 'Shield' | 'Explain' | 'Follow-up' | 'Voice' | 'Deadlines' | 'Scam check' | 'Reply';
   where: 'device' | 'cloud';
   detail: string;
   /** Characters sent off the device (0 when on-device). */

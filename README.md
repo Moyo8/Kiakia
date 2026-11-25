@@ -47,6 +47,8 @@ flowchart LR
 | **Offline**, or **Private** mode | Gemini Nano only | `ONLY_ON_DEVICE` | Works with no connection; nothing leaves the device. |
 | **Answers in a language Gemini Nano can't write** (e.g. Yoruba, Hausa, Igbo) | Gemini in the cloud | `ONLY_IN_CLOUD` | Kiakia asks Chrome (`LanguageModel.availability()` with the target language) whether Nano can write it. If not, the redacted text goes to the cloud; Private mode and offline explain why instead. |
 | **Follow-up questions** | Routed the same way | per question length and language | Questions are redacted on-device too (known values, every part of known names, and patterns). |
+| **Deadlines** | Routed like answers (JSON schema on both paths) | `responseConstraint` / `responseJsonSchema` | The model only extracts the rule ("180 days after `[DATE_1]`"). Kiakia resolves `[DATE_1]` from the local vault and does the date maths on the device, so the cloud never sees your dates. |
+| **Reply letter** | Routed like answers | per length and language | Written with placeholders and `[ADD: …]` blanks for facts only you know; your name and numbers are filled in on the device. |
 | **Sources** | Gemini in the cloud + Google Search grounding | cloud only | Search queries are written from the redacted text. Needs a grounding quota; without one, answers continue without sources. |
 | **Read aloud** | A voice on the device, else Gemini TTS | Web Speech API / `gemini-3.8-flash-tts` | Local voices read the answer with your details. The cloud voice gets a rewrite with neutral words ("the patient") in place of every placeholder. |
 
@@ -63,8 +65,18 @@ For most apps that's a reasonable default. For a privacy filter it would upload 
 - **Browser voices aren't always local.** In Chrome, voices named "Google …" are network voices: the text is sent to a server to be spoken. Kiakia reads answers with your real details, so it only uses voices with `localService === true` ([`src/voice.ts`](src/voice.ts)).
 - **Partial names in follow-ups.** A question like "what should jordan eat?" must not leak a first name the document had as "Jordan A. Rivera". The vault registers every part of each name, and first + last, under the same placeholder, matched case-insensitively ([`src/privacy/vault.ts`](src/privacy/vault.ts)).
 
+### Measured, not claimed
+
+- **Final leak guard.** Right before any cloud call, Kiakia scans the outgoing text for every value it is hiding and blocks the request if one slipped through ([`guardOutgoing`](src/App.tsx), [`Vault.leaks`](src/privacy/vault.ts)).
+- **Network monitor.** `fetch`, `XMLHttpRequest` and `sendBeacon` are wrapped at startup ([`src/netmon.ts`](src/netmon.ts)). Every cross-origin request is recorded with its payload size and checked against your hidden details. The receipt shows the measured totals, the servers contacted, and "Network requests during this step: 0" for the private steps (reading a photo, finding details).
+
 ## What's in the box
 
+- **Photo or PDF of a letter, read on the device.** Tesseract OCR in a Web Worker and pdf.js, both loaded only when you add a file and served from the app itself (no CDN). One-time ≈7 MB for photos, ≈1.5 MB for PDFs; scanned PDFs are rendered and read page by page.
+- **Scam check for Nigeria and West Africa.** Rules run on the raw text on the device, before anything is sent: requests for a BVN, PIN or OTP; advance fees; prizes and "next of kin" funds; free email addresses or non-`.gov.ng` domains for official bodies; payment into a person's account; gift cards and crypto; secrecy, WhatsApp-only contact and short links. The AI is told the warning signs (labels only, never the evidence) and may add more, but can't call the message safe ([`src/scam.ts`](src/scam.ts)).
+- **Deadlines and reminders.** Each deadline shows the date, days left, a traffic light and exactly how it was calculated, plus an *Add to my calendar* file with reminders 3 days and 1 day before, generated on the device ([`src/deadlines.ts`](src/deadlines.ts)).
+- **Draft a reply letter.** An appeal, a request for more time or an itemised bill, explained in your language and written in the language of the letter.
+- **Copy or share on WhatsApp**, with or without your details.
 - **Your language.** Explanations and follow-ups in English, Nigerian Pidgin, Yoruba, Hausa, Igbo, Twi, Swahili, French, Portuguese and Spanish, with headings translated and jargon explained in English once.
 - **Data meter.** Each answer shows the mobile data it used, or "0 KB · saved ≈ N KB" when Gemini Nano answered on the device. The receipt totals both. (Browsers hide exact cross-origin sizes, so these are estimates from the request and response payloads.)
 - **Read aloud.** On-device voices where the system has one; otherwise a cloud voice for Hausa, Igbo, Twi, Swahili, French, Portuguese, Spanish and English, with its size shown. Yoruba and Pidgin have no voice yet, and Kiakia says so.
@@ -134,7 +146,7 @@ Without Gemini Nano, Kiakia still works: detection uses patterns, answers come f
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm test         # privacy + routing unit tests
+npm test         # 40 tests: privacy, leak guard, scam check, deadlines, routing, voice, citations
 ```
 
 ### 4. Deploy

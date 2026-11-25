@@ -14,6 +14,11 @@ const PATHS = {
   send: 'M4 12l16-8-6 16-2-7-8-1z',
   speaker: 'M11 5L6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13',
   stop: 'M7 7h10v10H7z',
+  camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 11a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  calendar: 'M5 6h14v14H5zM5 10h14M9 4v4M15 4v4',
+  share: 'M8 12h.01M4 12a8 8 0 1 0 3-6.2L4 4v5h5L7 7.2M8 12l7-4M8 12l7 4',
+  copy: 'M9 9h10v11H9zM5 15V4h10',
+  pen: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
   alert: 'M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
 } as const;
 

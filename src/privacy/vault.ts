@@ -80,12 +80,31 @@ export class Vault {
     return out;
   }
 
+  /**
+   * Real values that still appear in `text`. The last check before anything goes to the
+   * cloud: if a private detail slipped through, the request is blocked. `allowed` holds
+   * values the user deliberately chose to keep visible.
+   */
+  leaks(text: string, allowed: Set<string> = new Set()): string[] {
+    const found: string[] = [];
+    for (const value of this.byToken.values()) {
+      if (value.length < 3 || allowed.has(norm(value))) continue;
+      const pattern = escapeRe(value).replace(/\s+/g, '\\s+');
+      const pre = /^\w/.test(value) ? '(?<![\\w])' : '';
+      const post = /\w$/.test(value) ? '(?![\\w])' : '';
+      if (new RegExp(pre + pattern + post, 'i').test(text)) found.push(value);
+    }
+    return found;
+  }
+
   /** Turn tokens in model output back into the real values, locally. */
   rehydrate(text: string): string {
-    return text.replace(TOKEN_RE, (match, type: string, n: string) => {
-      const token = `[${type.toUpperCase()}_${n}]`;
-      return this.byToken.get(token) ?? match;
-    });
+    return text
+      .replace(TOKEN_RE, (match, type: string, n: string) => {
+        const token = `[${type.toUpperCase()}_${n}]`;
+        return this.byToken.get(token) ?? match;
+      })
+      .replace(/\[TODAY\]/g, new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }));
   }
 
   /** Split model output into plain text and token segments for highlighted rendering. */

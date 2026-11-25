@@ -8,14 +8,18 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "deploy": "npm run build && npx -y firebase-tools@latest deploy --only hosting,remoteconfig"
+    "deploy": "npm run build && npx -y firebase-tools@latest deploy --only hosting,remoteconfig",
+    "postinstall": "node scripts/copy-ocr-assets.mjs"
   },
   "license": "Apache-2.0",
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "firebase": "^13.4.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-markdown": "^10.1.0"
+    "react-markdown": "^10.1.0",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

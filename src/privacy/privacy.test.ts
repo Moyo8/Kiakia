@@ -39,7 +39,7 @@ describe('pattern detectors', () => {
   });
 
   it('finds addresses and account numbers in a legal notice', () => {
-    const v = values(SAMPLES[2].text);
+    const v = values(SAMPLES.find((s) => s.id === 'tenancy')!.text);
     expect(v).toContain('ID:0047712290');
     expect(v).toContain('ADDRESS:1200 Lake Shore Drive');
     expect(v).toContain('PERSON:Grace Whitfield');
@@ -138,5 +138,36 @@ describe('follow-up questions never leak part of a name', () => {
       expect(out, q).not.toMatch(/jordan|rivera|amaka|eze\b/i);
     }
     expect(vault.redactKnown('What should Jordan Rivera eat?')).toBe('What should [PERSON_1] eat?');
+  });
+});
+
+describe('Nigerian documents read by OCR', () => {
+  const ocr = `LAGOS UNIVERSITY TEACHING HOSPITAL
+Patient Name: Chiamaka N. Obi Hospital No: LUTH-0045821
+Date: 14/11/2026 Phone: 0803 555 0142
+HMO ID: AXA-77120-04  Enrollee No: 4471902
+Fasting Blood Sugar: 9.8 mmol/L (ref 3.9 - 5.5) HIGH`;
+
+  it('stops names at the next field label and catches hospital and HMO numbers', () => {
+    const v = values(ocr);
+    expect(v).toContain('PERSON:Chiamaka N. Obi');
+    expect(v).toContain('ID:LUTH-0045821');
+    expect(v).toContain('ID:AXA-77120-04');
+    expect(v).toContain('ID:4471902');
+    expect(v).toContain('PHONE:0803 555 0142');
+    expect(v).toContain('ORG:LAGOS UNIVERSITY TEACHING HOSPITAL');
+  });
+});
+
+describe('final leak guard', () => {
+  it('finds hidden values that slipped into outgoing text, except ones the user kept visible', () => {
+    const vault = new Vault();
+    const text = SAMPLES[0].text;
+    const redacted = vault.redact(text, shield(text));
+    expect(vault.leaks(redacted)).toEqual([]);
+    expect(vault.leaks(redacted + '\nNote: MRN 00482913, see jordan a. rivera')).toEqual(
+      expect.arrayContaining(['00482913', 'Jordan A. Rivera']),
+    );
+    expect(vault.leaks('MRN 00482913', new Set(['00482913']))).toEqual([]);
   });
 });

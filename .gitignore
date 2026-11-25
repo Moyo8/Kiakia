@@ -6,3 +6,4 @@ dist/
 .firebase/
 *.log
 .DS_Store
+public/ocr/

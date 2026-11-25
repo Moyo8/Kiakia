@@ -13,14 +13,15 @@ import { expandSpans, findOccurrences } from '../privacy/spans';
 import { ENTITY_TYPES, type EntityType, type Span } from '../privacy/types';
 import { assertOnDevice, createOptionsFor, PrivacyGuardError } from './onDevice';
 import { SHIELD_SCHEMA, shieldPrompt, speakablePrompt } from './prompts';
+import { DEADLINE_SCHEMA, type DeadlineRule } from '../deadlines';
 
 /* ---------------- Models ---------------- */
 
 const models = new Map<string, GenerativeModel>();
 
 interface ModelOptions {
-  /** Constrain on-device output to the shield's JSON schema. */
-  json?: boolean;
+  /** Constrain output to a JSON schema: `responseConstraint` on-device, `responseJsonSchema` in the cloud. */
+  schema?: { name: string; json: object };
   /** Language Gemini Nano is asked to write (BCP-47). */
   lang?: string;
   /** Ground cloud answers with Google Search. Ignored on-device. */
@@ -33,19 +34,23 @@ interface ModelOptions {
  */
 function hybridModel(mode: InferenceMode, opts: ModelOptions = {}): GenerativeModel {
   const { cloudModel } = getTunables();
-  const { json = false, lang = 'en', grounding = false } = opts;
-  const key = `${mode}|${cloudModel}|${json}|${lang}|${grounding}`;
+  const { schema, lang = 'en', grounding = false } = opts;
+  const key = `${mode}|${cloudModel}|${schema?.name ?? 'text'}|${lang}|${grounding}`;
   let m = models.get(key);
   if (!m) {
     m = getGenerativeModel(getAILogic(), {
       mode,
       onDeviceParams: {
         createOptions: createOptionsFor(lang),
-        ...(json ? { promptOptions: { responseConstraint: SHIELD_SCHEMA } } : {}),
+        ...(schema ? { promptOptions: { responseConstraint: schema.json } } : {}),
       },
       inCloudParams: {
         model: cloudModel,
-        generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
+        generationConfig: {
+          temperature: 0.3,
+          maxOutputTokens: 2048,
+          ...(schema ? { responseMimeType: 'application/json', responseJsonSchema: schema.json as Record<string, unknown> } : {}),
+        },
         ...(grounding ? { tools: [{ googleSearch: {} }] } : {}),
       },
     });
@@ -128,7 +133,7 @@ export function chunkText(text: string, size: number): string[] {
 async function shieldChunk(chunk: string): Promise<Array<{ text: string; type: EntityType }>> {
   // Fail closed: verify Gemini Nano is really here before the raw text goes anywhere.
   await assertOnDevice();
-  const result = await hybridModel(InferenceMode.ONLY_ON_DEVICE, { json: true }).generateContent(
+  const result = await hybridModel(InferenceMode.ONLY_ON_DEVICE, { schema: { name: 'shield', json: SHIELD_SCHEMA } }).generateContent(
     shieldPrompt(chunk),
   );
   if (result.response.inferenceSource !== InferenceSource.ON_DEVICE) {
@@ -207,6 +212,9 @@ export async function streamAnswer(
   if (mode === InferenceMode.ONLY_ON_DEVICE) await assertOnDevice(lang);
 
   const result = await hybridModel(mode, { lang, grounding: opts.grounding }).generateContentStream(prompt);
+  // If the stream fails, its aggregate promise rejects too; we report the stream error,
+  // so mark this one handled to avoid an unhandled rejection.
+  result.response.catch(() => {});
   let text = '';
   let raw = '';
   let source: InferenceSource | undefined;
@@ -230,6 +238,26 @@ export async function streamAnswer(
     ms: performance.now() - t0,
     grounding: final.candidates?.[0]?.groundingMetadata ?? grounding,
     bytes: estimateTextCallBytes(prompt, raw || JSON.stringify({ text })),
+  };
+}
+
+/* ---------------- Deadlines (extraction only; dates are computed locally) ---------------- */
+
+export interface ExtractedDeadlines {
+  rules: DeadlineRule[];
+  source: InferenceSource;
+  bytes: number;
+}
+
+export async function extractDeadlines(mode: InferenceMode, prompt: string, lang: string): Promise<ExtractedDeadlines> {
+  if (mode === InferenceMode.ONLY_ON_DEVICE) await assertOnDevice(lang);
+  const result = await hybridModel(mode, { lang, schema: { name: 'deadlines', json: DEADLINE_SCHEMA } }).generateContent(prompt);
+  const text = result.response.text().replace(/^```(?:json)?\s*|\s*```$/g, '');
+  const parsed = JSON.parse(text) as { deadlines?: DeadlineRule[] };
+  return {
+    rules: (parsed.deadlines ?? []).filter((r) => r && typeof r.action === 'string'),
+    source: result.response.inferenceSource ?? InferenceSource.IN_CLOUD,
+    bytes: estimateTextCallBytes(prompt, text),
   };
 }
 
@@ -303,7 +331,9 @@ function withWavHeader(pcm: Uint8Array, sampleRate: number): Uint8Array<ArrayBuf
 /** Plain-language error text for the UI. */
 export function friendlyError(e: unknown): string {
   if (e instanceof PrivacyGuardError) {
-    return 'Stopped to protect your privacy: Gemini Nano isn’t available on this device, so this private step can’t run.';
+    return e.message.startsWith('Blocked')
+      ? e.message
+      : 'Stopped to protect your privacy: Gemini Nano isn’t available on this device, so this private step can’t run.';
   }
   const msg = e instanceof Error ? e.message : String(e);
   if (e instanceof AIError || /firebase|vertex|gemini/i.test(msg)) {

@@ -89,8 +89,21 @@ function languageReminder(langName: string): string {
   return `\n\nWrite the answer in ${langName} only, headings included, even if earlier text is in another language.`;
 }
 
-export function analysisPrompt(kind: DocKind, redactedDoc: string, langName = 'English'): string {
-  return `${TASKS[kind]}
+/**
+ * Scam signs found by Kiakia's on-device rules (labels only, never the evidence, which may
+ * contain private details). The model may add signs but must not call the message safe.
+ */
+function scamRule(signs: string[]): string {
+  if (signs.length === 0) return '';
+  return `IMPORTANT: Kiakia's scam check (rules run on the user's device) found these warning signs:
+${signs.map((s) => `- ${s}`).join('\n')}
+Begin your answer with a short section "## Is this genuine?" that explains these warning signs simply and tells the reader not to pay or share any code, and to contact the organisation through details they find themselves. You may point out other warning signs you notice. Never say the message is safe or genuine.
+
+`;
+}
+
+export function analysisPrompt(kind: DocKind, redactedDoc: string, langName = 'English', scamSigns: string[] = []): string {
+  return `${scamRule(scamSigns)}${TASKS[kind]}
 ${languageRule(langName)}
 ${TOKEN_RULES}
 
@@ -148,5 +161,47 @@ Reply with the rewritten text only.
 TEXT:
 """
 ${redactedAnswer}
+"""`;
+}
+
+/* ---------------- Deadlines ---------------- */
+
+/** Extraction only. The model never computes dates; Kiakia does that on the device. */
+export function deadlinePrompt(redactedDoc: string, langName: string): string {
+  return `List every deadline or time limit in the DOCUMENT that the reader must act on.
+For each one return:
+- "action": what the reader must do, short and imperative, written in ${langName}.
+- "from": the placeholder token of the date the period counts from (for example "[DATE_1]" when it says "within 180 days of the date of this letter" and the letter is dated [DATE_1]), or "received" when it counts from when the reader received or was served the document.
+- "amount" and "unit": the length of the period. Use "business_days" when weekends or holidays are excluded. Use amount 0 and unit "none" when the document gives an exact date instead.
+- "due": the placeholder token of an exact deadline date if the document states one, otherwise "".
+Do not calculate any dates. Copy tokens exactly. If there are no deadlines, return {"deadlines": []}.
+
+DOCUMENT:
+"""
+${redactedDoc}
+"""`;
+}
+
+/* ---------------- Reply letter ---------------- */
+
+/**
+ * A reply the reader can send. Written with placeholders; Kiakia fills in the reader's
+ * real name, numbers and addresses on the device.
+ */
+export function replyPrompt(kind: DocKind, redactedDoc: string, langName: string): string {
+  const purpose: Record<DocKind, string> = {
+    medical: 'a short message to the hospital or doctor asking the most useful questions about these results and requesting a follow-up appointment',
+    insurance: 'a formal reply that does the most useful thing for the reader, such as an appeal, a request for a review, or a request for an itemised bill',
+    legal: 'a formal, calm reply that protects the reader, such as asking for more time, disputing an amount, or requesting details in writing',
+    other: 'a short, polite reply that asks for what the reader most needs, or, if the document looks like a scam, a note to the reader explaining they should not reply and who to contact instead',
+  };
+  return `Write ${purpose[kind]} in response to the DOCUMENT.
+${langName === 'English' ? '' : `First write two sentences in ${langName} explaining what the letter asks for. Then write the letter itself in English, the language of the document, so the organisation can read it.\n`}Use the reader's and the organisation's details only as placeholder tokens copied exactly from the document (for example "[PERSON_1]", "[ID_2]", "[ADDRESS_1]"), and put "[TODAY]" where today's date goes. Never invent names, numbers, dates or facts: use only what the document says. Where the reader must add something only they know (for example why a treatment was needed, or when they can pay), write a short instruction in capitals inside square brackets, like [ADD: WHY THE SCAN WAS URGENT]. Keep it under 220 words.
+
+${TOKEN_RULES}
+
+DOCUMENT:
+"""
+${redactedDoc}
 """`;
 }

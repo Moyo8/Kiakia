@@ -43,8 +43,12 @@ const NOT_A_NAME = new Set([
 ]);
 
 const TITLES = '(?:Mr|Mrs|Ms|Mx|Miss|Dr|Prof)\\.?';
+// Words that start a new field rather than continue a name. OCR often puts several
+// fields on one line ("Patient Name: Chiamaka N. Obi Hospital No: …").
+const FIELD_WORDS =
+  'Hospital|No|Number|Date|Phone|Tel|Age|Sex|Gender|Ward|Clinic|Department|Unit|Address|Email|Account|Policy|Claim|Member|Enrollee|Folio|File|Card|Ref|Reference|Lab|Doctor|Consultant|Signature|Signed|Time';
 // Capitalized word with a lowercase second letter, so acronyms like DOB or MRN never count.
-const NAME_WORD = "[A-Z][a-z'’-][a-zA-Z'’-]*";
+const NAME_WORD = `(?!(?:${FIELD_WORDS})\\b)[A-Z][a-z'’-][a-zA-Z'’-]*`;
 // Name words are joined by single spaces only: never across columns or line breaks.
 const NAME = `(?!${TITLES}\\s)(${NAME_WORD}(?: [A-Z]\\.)?(?: ${NAME_WORD}){0,3})`;
 
@@ -97,7 +101,7 @@ const DETECTORS: Detector[] = [
   // Labeled record numbers: MRN: 00482913, Policy No. AB-4471, Claim # 99812-C
   {
     type: 'ID',
-    re: /\b(?:MRN|Medical\s+Record(?:\s+(?:No\.?|Number|#))?|Patient\s+(?:ID|No\.?|Number)|Member\s+(?:ID|No\.?|Number)|Subscriber\s+ID|Policy\s+(?:ID|No\.?|Number|#)|Claim\s+(?:ID|No\.?|Number|#)|Account\s+(?:No\.?|Number|#)|Acct\.?\s*(?:No\.?|#)?|Case\s+(?:No\.?|Number|#)|Reference\s+(?:No\.?|Number|#)|Ref\.?\s*(?:No\.?|#)|Passport\s+(?:No\.?|Number|#)|NHS\s+(?:No\.?|Number)|NIN|BVN|SSN|Licen[cs]e\s+(?:No\.?|Number|#)|Invoice\s+(?:No\.?|Number|#)|Group\s+(?:No\.?|Number|#)|Visa\s+(?:No\.?|Number)|Receipt\s+(?:No\.?|Number|#)|A-?Number)\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{3,})/dgi,
+    re: /\b(?:MRN|Medical\s+Record(?:\s+(?:No\.?|Number|#))?|Patient\s+(?:ID|No\.?|Number)|Member\s+(?:ID|No\.?|Number)|Subscriber\s+ID|Policy\s+(?:ID|No\.?|Number|#)|Claim\s+(?:ID|No\.?|Number|#)|Account\s+(?:No\.?|Number|#)|Acct\.?\s*(?:No\.?|#)?|Case\s+(?:No\.?|Number|#)|Reference\s+(?:No\.?|Number|#)|Ref\.?\s*(?:No\.?|#)|Passport\s+(?:No\.?|Number|#)|NHS\s+(?:No\.?|Number)|NIN|BVN|SSN|Licen[cs]e\s+(?:No\.?|Number|#)|Invoice\s+(?:No\.?|Number|#)|Group\s+(?:No\.?|Number|#)|Visa\s+(?:No\.?|Number)|Receipt\s+(?:No\.?|Number|#)|A-?Number|Hospital\s+(?:No\.?|Number|#|ID)|Folio\s*(?:No\.?|Number|#)?|File\s+(?:No\.?|Number|#)|Card\s+(?:No\.?|Number)|Lab\s+(?:No\.?|ID|Number)|Reg(?:istration)?\.?\s+(?:No\.?|Number)|HMO\s+(?:ID|No\.?|Number)|Enrollee\s+(?:ID|No\.?|Number)|Staff\s+(?:ID|No\.?)|Tax\s+ID|TIN|Meter\s+(?:No\.?|Number)|Customer\s+(?:ID|No\.?|Number))\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{3,})/dgi,
     group: 1,
     validate: (v) => /\d/.test(v),
   },
@@ -130,7 +134,8 @@ const DETECTORS: Detector[] = [
   // cover most of what reveals where someone lives or is treated.
   {
     type: 'ORG',
-    re: /\b(?:[A-Z][a-zA-Z'&.-]+[ \t]+){1,4}(?:Hospital|Medical[ \t]+Cent(?:er|re)|Health[ \t]+(?:Cent(?:er|re)|System|Insurance|Plan|Services)|Clinic|Imaging[ \t]+Cent(?:er|re)|Diagnostics?|Laborator(?:y|ies)|Pharmacy|Insurance(?:[ \t]+(?:Company|Co\.?))?|Health)\b/dg,
+    // Not right after a "Name:" label: that's a person, even if "Hospital No" follows.
+    re: /(?<!(?:Name|Patient)\s*:\s*)\b(?:[A-Z][a-zA-Z'&.-]+[ \t]+){1,4}(?:Hospital|Medical[ \t]+Cent(?:er|re)|Health[ \t]+(?:Cent(?:er|re)|System|Insurance|Plan|Services)|Clinic|Imaging[ \t]+Cent(?:er|re)|Diagnostics?|Laborator(?:y|ies)|Pharmacy|Insurance(?:[ \t]+(?:Company|Co\.?))?|Health)\b/dg,
   },
   {
     type: 'ORG',

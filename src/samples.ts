@@ -65,6 +65,35 @@ Sincerely,
 Claims Review Unit`,
   },
   {
+    id: 'bvn',
+    label: 'Bank “BVN” notice',
+    kind: 'other',
+    text: `CENTRAL BANK OF NIGERIA
+Consumer Protection Department · BVN Revalidation Unit
+
+Date: 21 November 2026
+
+Dear Customer Ngozi Adeyemi,
+
+Our records show that the Bank Verification Number (BVN) linked to your account
+0123456789 has not been revalidated under the new CBN directive. Failure to comply
+within 24 hours, your account will be blocked and your funds frozen.
+
+To revalidate, reply to cbn.revalidation.unit@gmail.com with your BVN, ATM card
+number, PIN and the OTP sent to your phone. A revalidation fee of N5,000 must be
+paid to the account below before your account is restored:
+
+  Account name: Musa Bello
+  Bank: Opay
+  Account number: 8123456780
+
+For faster processing, chat with our agent on WhatsApp: wa.me/2348123456780
+Do not discuss this notice with your bank branch, as it is confidential.
+
+Signed,
+Consumer Protection Desk, CBN`,
+  },
+  {
     id: 'tenancy',
     label: 'Eviction notice',
     kind: 'legal',

@@ -232,3 +232,52 @@ select, input { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--l
 .sources a { color: var(--accent); word-break: break-word; }
 .search-suggestions { margin: 6px 0; }
 .error.small { padding: 4px 8px; font-size: 0.8rem; }
+
+/* ---------- Import ---------- */
+.import-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+.import-row .secondary { font-weight: 500; }
+.reading { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; color: var(--accent); margin-bottom: 8px; }
+.reading progress { flex: 1; max-width: 260px; accent-color: var(--accent); }
+.doc-input.dragging { outline: 2px dashed var(--accent); outline-offset: 2px; }
+
+/* ---------- Scam check ---------- */
+.scam { border-radius: 14px; padding: 14px 16px; border: 1px solid; }
+.scam h3 { display: flex; align-items: center; gap: 8px; font-size: 1rem; margin: 0 0 6px; }
+.scam ul { margin: 6px 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: 0.88rem; }
+.scam .evidence { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; opacity: 0.85; }
+.scam .advice { font-weight: 600; font-size: 0.88rem; margin: 8px 0 4px; }
+.scam-high { background: var(--danger-soft); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+.scam-medium { background: var(--warn-soft); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.scam-low { background: var(--surface); color: var(--ink); border-color: var(--line); }
+.scam .muted { color: inherit; opacity: 0.75; }
+
+/* ---------- Deadlines, share, reply ---------- */
+.deadlines { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 10px; }
+.deadlines header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.deadlines h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; }
+.deadline-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.deadline { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border-left: 4px solid var(--line); }
+@media (max-width: 560px) { .deadline { grid-template-columns: minmax(0, 1fr); } }
+.deadline .when { display: grid; gap: 2px; }
+.deadline .status { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.deadline .action { font-weight: 600; margin-bottom: 2px; }
+.d-overdue, .d-urgent { border-left-color: var(--danger); }
+.d-overdue .status, .d-urgent .status { color: var(--danger); }
+.d-soon { border-left-color: var(--warn); }
+.d-soon .status { color: var(--warn); }
+.d-later { border-left-color: var(--device); }
+.d-later .status { color: var(--device); }
+.deadline-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.deadline-tools input[type=date] { padding: 5px 8px; }
+.share-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+.share-row .secondary, .share-row .primary { font-size: 0.85rem; padding: 6px 12px; }
+.share-row label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.next-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 12px; }
+
+/* ---------- Network monitor ---------- */
+.netmon { font-size: 0.8rem; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); margin-bottom: 10px; display: grid; gap: 2px; }
+.netmon .good { color: var(--device); font-weight: 600; }
+.netmon .bad, .netmon-bad { color: var(--danger); font-weight: 600; }
+.netmon .hosts { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 2px; }
+.netmon code { font-size: 0.75rem; }
+.md :is(p, li) { overflow-wrap: anywhere; }

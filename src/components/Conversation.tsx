@@ -7,6 +7,10 @@ import { sourcesOf, withCitations } from '../citations';
 import { LANGUAGES, type Language } from '../languages';
 import type { Vault } from '../privacy/vault';
 import { localVoiceFor, speakLocally, stopSpeaking, useVoices } from '../voice';
+import type { DeadlineState } from '../App';
+import type { Deadline } from '../deadlines';
+import { copyText, shareText, toShareText } from '../share';
+import { Deadlines } from './Deadlines';
 import { formatBytes } from './format';
 import { Icon } from './Icon';
 
@@ -26,6 +30,8 @@ export interface ChatTurn {
   /** Cloud: estimated data used. On-device: estimated data saved. */
   bytes?: number;
   grounding?: GroundingMetadata;
+  /** A drafted reply letter: offer copy/share prominently. */
+  isReply?: boolean;
 }
 
 function fallbackNote(t: ChatTurn): string | null {
@@ -106,6 +112,8 @@ function AnswerCard({ turn, vault, cloudVoiceEnabled, online, onCloudVoice }: Ca
   const [listen, setListen] = useState<Listen>('idle');
   const [voice, setVoice] = useState<CloudVoice | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [hideDetails, setHideDetails] = useState(false);
+  const [copied, setCopied] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
   const voices = useVoices();
   const note = fallbackNote(turn);
@@ -233,6 +241,28 @@ function AnswerCard({ turn, vault, cloudVoiceEnabled, online, onCloudVoice }: Ca
         </div>
       )}
 
+      {done && (
+        <div className="share-row">
+          <button
+            className={turn.isReply ? 'primary' : 'secondary'}
+            onClick={async () => {
+              const ok = await copyText(toShareText(hideDetails ? cited : vault.rehydrate(cited)));
+              setCopied(ok);
+              setTimeout(() => setCopied(false), 2000);
+            }}
+          >
+            <Icon name="copy" /> {copied ? 'Copied' : turn.isReply ? 'Copy letter' : 'Copy'}
+          </button>
+          <button className="secondary" onClick={() => void shareText(toShareText(hideDetails ? cited : vault.rehydrate(cited)))}>
+            <Icon name="share" /> Share (WhatsApp)
+          </button>
+          <label className="small">
+            <input type="checkbox" checked={hideDetails} onChange={(e) => setHideDetails(e.target.checked)} /> Leave my
+            details out
+          </label>
+        </div>
+      )}
+
       {done && turn.grounding && <Sources meta={turn.grounding} />}
     </article>
   );
@@ -248,6 +278,12 @@ interface Props {
   cloudVoiceEnabled: boolean;
   onCloudVoice: (turn: ChatTurn) => Promise<CloudVoice>;
   onAsk: (q: string) => void;
+  onReply: () => void;
+  deadlines: DeadlineState;
+  deadlineItems: Deadline[];
+  received: Date;
+  onReceived: (d: Date) => void;
+  onFindDeadlines: () => void;
   onRestart: () => void;
   onBack: () => void;
   nextRouteLabel: string | null;
@@ -278,7 +314,7 @@ export function Conversation(p: Props) {
           New document
         </button>
       </div>
-      {p.turns.map((t) => (
+      {p.turns.map((t, i) => (
         <div key={t.id} className="turn">
           {t.question && (
             <div className="question">
@@ -297,8 +333,23 @@ export function Conversation(p: Props) {
             online={p.online}
             onCloudVoice={p.onCloudVoice}
           />
+          {i === 0 && !t.streaming && !t.error && (
+            <Deadlines
+              state={p.deadlines}
+              items={p.deadlineItems}
+              received={p.received}
+              onReceived={p.onReceived}
+              onFind={p.onFindDeadlines}
+            />
+          )}
         </div>
       ))}
+      <div className="next-actions">
+        <button className="secondary" onClick={p.onReply} disabled={p.busy || p.turns.length === 0}>
+          <Icon name="pen" /> Draft a reply letter
+        </button>
+        <span className="muted small">Written with placeholders; your name and numbers are filled in on this device.</span>
+      </div>
       <form
         className="ask"
         onSubmit={(e) => {

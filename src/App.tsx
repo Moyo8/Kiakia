@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { InferenceSource } from 'firebase/ai';
-import { cloudVoice, friendlyError, runShield, streamAnswer, type ShieldResult } from './ai/engine';
-import { checkDevice } from './ai/onDevice';
-import { analysisPrompt, followUpPrompt, type DocKind, type Turn } from './ai/prompts';
+import { InferenceMode, InferenceSource } from 'firebase/ai';
+import { cloudVoice, extractDeadlines, friendlyError, runShield, streamAnswer, type ShieldResult } from './ai/engine';
+import { checkDevice, PrivacyGuardError } from './ai/onDevice';
+import { computeDeadlines, type DeadlineRule } from './deadlines';
+import { analysisPrompt, deadlinePrompt, followUpPrompt, replyPrompt, type DocKind, type Turn } from './ai/prompts';
 import { decideRoute, isBlocked, type Preference, type Route } from './ai/router';
 import { getTunables, isConfigured, loadTunables } from './firebase';
 import { useDevice, useOnline } from './hooks';
 import { languageByCode, type Language } from './languages';
+import { checkScam } from './scam';
+import { requestsSince, setLeakChecker } from './netmon';
 import { newEntry, type LedgerEntry } from './ledger';
 import { findPatternSpans } from './privacy/detectors';
 import { expandSpans, findOccurrences, mergeSpans } from './privacy/spans';
@@ -16,6 +19,7 @@ import { Compose } from './components/Compose';
 import { Conversation, type ChatTurn } from './components/Conversation';
 import { Icon } from './components/Icon';
 import { Receipt } from './components/Receipt';
+import { ScamCard } from './components/ScamCard';
 import { Review, spanKey } from './components/Review';
 import { StatusBar } from './components/StatusBar';
 
@@ -40,6 +44,29 @@ interface Session {
   vault: Vault;
   redacted: string;
   turns: ChatTurn[];
+  /** Values the user chose to keep visible: the leak guard lets these through. */
+  allowed: Set<string>;
+}
+
+export interface DeadlineState {
+  state: 'idle' | 'loading' | 'done' | 'error';
+  rules: DeadlineRule[];
+  source?: InferenceSource;
+  error?: string;
+}
+
+/** Cheap local check so we only spend data on deadline extraction when it can matter. */
+const mentionsDeadlines = (text: string) =>
+  /\b(within|deadline|no later than|by the|before|days? (of|after|from)|expire|due date|appeal|respond|reply by|quit|vacate|pay by)\b/i.test(text);
+
+/** The last gate before the cloud: block the request if a hidden value is still in it. */
+function guardOutgoing(s: Session, text: string, mode: InferenceMode) {
+  if (mode === InferenceMode.ONLY_ON_DEVICE) return;
+  const leaked = s.vault.leaks(text, s.allowed);
+  if (leaked.length)
+    throw new PrivacyGuardError(
+      `Blocked before sending: ${leaked.length} private detail${leaked.length === 1 ? '' : 's'} would have reached the cloud, so nothing was sent. Hide ${leaked.length === 1 ? 'it' : 'them'} on the review screen and try again.`,
+    );
 }
 
 const STEPS: Array<{ id: Stage; label: string }> = [
@@ -82,6 +109,11 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [busy, setBusy] = useState(false);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+  // Every outgoing request body is checked against the current vault (see netmon.ts).
+  useEffect(() => {
+    setLeakChecker(session ? (body) => session.vault.leaks(body, session.allowed) : () => []);
+  }, [session]);
+
   // Search grounding needs a paid quota; after one refusal, stop asking this session.
   const groundingOk = useRef(true);
   const log = useCallback((e: Omit<LedgerEntry, 'id' | 'at'>) => setLedger((l) => [...l, newEntry(e)]), []);
@@ -109,6 +141,7 @@ export default function App() {
   /* ---------- Step 1 → 2: shield on-device ---------- */
 
   const onShield = async () => {
+    const t0 = Date.now();
     setScanning({ done: 0, total: 1 });
     const result = await runShield(doc, {
       useNano: nanoReady,
@@ -127,12 +160,27 @@ export default function App() {
       where: 'device',
       detail:
         result.engine === 'nano'
-          ? `Gemini Nano + patterns found ${result.spans.length} private details (on-device only mode, verified).`
-          : `Pattern detection found ${result.spans.length} private details in your browser.`,
+          ? `Gemini Nano + patterns found ${result.spans.length} private details (on-device only mode, verified). Network requests during this step: ${requestsSince(t0).length} (measured).`
+          : `Pattern detection found ${result.spans.length} private details in your browser. Network requests during this step: ${requestsSince(t0).length} (measured).`,
+      sentChars: 0,
+      withheld: 0,
+    });
+    const sc = checkScam(doc);
+    log({
+      step: 'Scam check',
+      where: 'device',
+      detail:
+        sc.level === 'none'
+          ? 'Rules found no scam warning signs.'
+          : `Rules found ${sc.signs.length} warning sign${sc.signs.length === 1 ? '' : 's'}: ${sc.level} risk.`,
       sentChars: 0,
       withheld: 0,
     });
   };
+
+  // Scam rules run on the raw text, on this device, as you type: no AI, no data.
+  const scam = useMemo(() => checkScam(doc), [doc]);
+  const scamSigns = scam.level === 'medium' || scam.level === 'high' ? scam.signs.map((x) => x.label) : [];
 
   const spans = useMemo(
     () => (shield ? expandSpans(doc, mergeSpans([...shield.spans, ...userSpans])) : []),
@@ -158,8 +206,14 @@ export default function App() {
 
   /* ---------- Answers ---------- */
 
-  const runTurn = async (s: Session, route: Route, prompt: string, question?: ChatTurn['question']) => {
-    const turn: ChatTurn = { id: turnId++, question, answer: '', route, lang, streaming: true };
+  const runTurn = async (
+    s: Session,
+    route: Route,
+    prompt: string,
+    question?: ChatTurn['question'],
+    step: LedgerEntry['step'] = question ? 'Follow-up' : 'Explain',
+  ) => {
+    const turn: ChatTurn = { id: turnId++, question, answer: '', route, lang, streaming: true, isReply: step === 'Reply' };
     const update = (patch: Partial<ChatTurn>) =>
       setSession((cur) =>
         cur ? { ...cur, turns: cur.turns.map((t) => (t.id === turn.id ? { ...t, ...patch } : t)) } : cur,
@@ -172,8 +226,9 @@ export default function App() {
         grounding,
       });
     try {
+      guardOutgoing(s, prompt, route.mode);
       let note: string | undefined;
-      let grounding = tunables.searchSources && groundingOk.current;
+      let grounding = tunables.searchSources && groundingOk.current && step !== 'Reply';
       let ans;
       for (let attempt = 0; ; attempt++) {
         try {
@@ -209,7 +264,7 @@ export default function App() {
         note,
       });
       log({
-        step: question ? 'Follow-up' : 'Explain',
+        step,
         where: cloud ? 'cloud' : 'device',
         detail: `${route.label} → ran ${cloud ? `in the cloud (${tunables.cloudModel})` : 'on this device (Gemini Nano)'}, in ${lang.name}.`,
         sentChars: cloud ? prompt.length : 0,
@@ -218,6 +273,7 @@ export default function App() {
         dataBytes: cloud ? ans.bytes : 0,
         savedBytes: cloud ? 0 : ans.bytes,
       });
+      if (step === 'Explain' && mentionsDeadlines(doc)) void runDeadlines(s);
     } catch (e) {
       update({ streaming: false, error: friendlyError(e) });
     } finally {
@@ -225,7 +281,63 @@ export default function App() {
     }
   };
 
+  /* ---------- Deadlines: the model reads the rules, this device does the dates ---------- */
+
+  const [deadlines, setDeadlines] = useState<DeadlineState>({ state: 'idle', rules: [] });
+  const [received, setReceived] = useState(() => new Date());
+
+  const runDeadlines = async (s: Session) => {
+    const prompt = deadlinePrompt(s.redacted, lang.name);
+    const route = routeFor(prompt.length);
+    if (isBlocked(route)) {
+      setDeadlines({ state: 'error', rules: [], error: route.blocked });
+      return;
+    }
+    setDeadlines({ state: 'loading', rules: [] });
+    try {
+      guardOutgoing(s, prompt, route.mode);
+      let out;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          out = await extractDeadlines(route.mode, prompt, lang.code);
+          break;
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          if (attempt < 2 && (isTransient(msg) || e instanceof SyntaxError)) await sleep(1500 * (attempt + 1));
+          else throw e;
+        }
+      }
+      setDeadlines({ state: 'done', rules: out.rules, source: out.source });
+      const cloud = out.source === InferenceSource.IN_CLOUD;
+      log({
+        step: 'Deadlines',
+        where: cloud ? 'cloud' : 'device',
+        detail: `Found ${out.rules.length} deadline rule${out.rules.length === 1 ? '' : 's'}; the dates were calculated on this device from values the AI never saw.`,
+        sentChars: cloud ? prompt.length : 0,
+        withheld: s.vault.size,
+        payload: cloud ? prompt : undefined,
+        dataBytes: cloud ? out.bytes : 0,
+        savedBytes: cloud ? 0 : out.bytes,
+      });
+    } catch (e) {
+      setDeadlines({ state: 'error', rules: [], error: friendlyError(e) });
+    }
+  };
+
+  const onReply = () => {
+    if (!session) return;
+    const prompt = replyPrompt(kind, session.redacted, lang.name);
+    const route = routeFor(prompt.length);
+    const q = { raw: 'Draft a reply letter for me', redacted: 'Draft a reply letter for me' };
+    if (isBlocked(route)) {
+      setSession({ ...session, turns: [...session.turns, { id: turnId++, question: q, answer: '', route: null, lang, streaming: false, error: route.blocked }] });
+      return;
+    }
+    void runTurn(session, route, prompt, q, 'Reply');
+  };
+
   const onCloudVoice = async (t: ChatTurn) => {
+    if (session) guardOutgoing(session, t.answer, InferenceMode.ONLY_IN_CLOUD);
     const v = await cloudVoice(t.answer, t.lang.name);
     log({
       step: 'Voice',
@@ -243,9 +355,14 @@ export default function App() {
     if (isBlocked(reviewRoute)) return;
     const vault = new Vault();
     const redacted = vault.redact(doc, activeSpans);
-    const s: Session = { vault, redacted, turns: [] };
+    const allowed = new Set(
+      spans.filter((x) => released.has(spanKey(x))).map((x) => x.text.trim().replace(/\s+/g, ' ').toLowerCase()),
+    );
+    const s: Session = { vault, redacted, turns: [], allowed };
+    setDeadlines({ state: 'idle', rules: [] });
+    setReceived(new Date());
     setStage('answer');
-    void runTurn(s, reviewRoute, analysisPrompt(kind, redacted, lang.name));
+    void runTurn(s, reviewRoute, analysisPrompt(kind, redacted, lang.name, scamSigns));
   };
 
   const onFollowUp = (raw: string) => {
@@ -357,8 +474,10 @@ export default function App() {
               onShield={onShield}
               scanning={scanning}
               nanoReady={nanoReady}
+              onImported={(detail) => log({ step: 'Import', where: 'device', detail, sentChars: 0, withheld: 0 })}
             />
           )}
+          {stage !== 'compose' && <ScamCard result={scam} compact={stage === 'answer'} />}
           {stage === 'review' && shield && (
             <Review
               doc={doc}
@@ -408,6 +527,12 @@ export default function App() {
               onLang={setLang}
               cloudVoiceEnabled={tunables.cloudVoice}
               onCloudVoice={onCloudVoice}
+              onReply={onReply}
+              deadlines={deadlines}
+              deadlineItems={computeDeadlines(deadlines.rules, (tok) => session.vault.rehydrate(tok), received)}
+              received={received}
+              onReceived={setReceived}
+              onFindDeadlines={() => void runDeadlines(session)}
               onAsk={onFollowUp}
               onRestart={restart}
               onBack={() => setStage('review')}
