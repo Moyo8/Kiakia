@@ -5,7 +5,7 @@ import { checkDevice, PrivacyGuardError } from './ai/onDevice';
 import { computeDeadlines, type DeadlineRule } from './deadlines';
 import { analysisPrompt, deadlinePrompt, followUpPrompt, replyPrompt, type DocKind, type Turn } from './ai/prompts';
 import { decideRoute, isBlocked, type Preference, type Route } from './ai/router';
-import { getTunables, isConfigured, loadTunables } from './firebase';
+import { getTunables, isConfigured, isShowcase, loadTunables } from './firebase';
 import { useDevice, useOnline } from './hooks';
 import { languageByCode, type Language } from './languages';
 import { checkScam } from './scam';
@@ -220,10 +220,13 @@ export default function App() {
       );
     setSession({ ...s, turns: [...s.turns, turn] });
     setBusy(true);
+    // "Best quality" uses the stronger cloud model; if it's busy, the fast one takes over.
+    let model = pref === 'best' ? tunables.bestCloudModel : tunables.cloudModel;
     const ask = (grounding: boolean) =>
       streamAnswer(route.mode, prompt, (text, source) => update({ answer: text, source }), {
         lang: lang.code,
         grounding,
+        cloudModel: model,
       });
     try {
       guardOutgoing(s, prompt, route.mode);
@@ -237,6 +240,7 @@ export default function App() {
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           if (e instanceof Error && e.name === 'PrivacyGuardError') throw e;
+          if (attempt >= 5) throw e;
           if (grounding && !isTransient(msg)) {
             // Sources unavailable (usually no grounding quota on this plan): answer without them.
             console.warn('[Kiakia] Grounded answer refused; continuing without sources.', msg);
@@ -245,8 +249,14 @@ export default function App() {
             note = isQuota(msg)
               ? 'Sources need a paid quota on this Firebase project, so answers come without them for now.'
               : 'Sources weren’t available, so this answer has none.';
-          } else if (attempt < 2 && isTransient(msg)) {
-            await sleep(1500 * (attempt + 1));
+          } else if (attempt < 1 && isTransient(msg)) {
+            await sleep(1500);
+          } else if (model !== tunables.cloudModel) {
+            console.warn(`[Kiakia] ${model} failed; falling back to ${tunables.cloudModel}.`, msg);
+            note = `The stronger model (${model}) was busy, so the fast model answered instead.`;
+            model = tunables.cloudModel;
+          } else if (attempt < 3 && isTransient(msg)) {
+            await sleep(1500 * attempt);
           } else {
             throw e;
           }
@@ -266,7 +276,7 @@ export default function App() {
       log({
         step,
         where: cloud ? 'cloud' : 'device',
-        detail: `${route.label} → ran ${cloud ? `in the cloud (${tunables.cloudModel})` : 'on this device (Gemini Nano)'}, in ${lang.name}.`,
+        detail: `${route.label} → ran ${cloud ? `in the cloud (${model})` : 'on this device (Gemini Nano)'}, in ${lang.name}.`,
         sentChars: cloud ? prompt.length : 0,
         withheld: s.vault.size,
         payload: cloud ? prompt : undefined,
@@ -431,6 +441,12 @@ export default function App() {
         />
       </header>
 
+      {isShowcase && (
+        <p className="banner showcase">
+          <Icon name="alert" /> Showcase copy for the demo video, running on a temporary #BuildHybridAI quota project
+          (with billing) to show Search sources and {tunables.cloudModel}. The permanent site is kiakia-9254b.web.app.
+        </p>
+      )}
       {!isConfigured && (
         <p className="banner">
           <Icon name="alert" /> Demo mode: no Firebase project connected. Private-detail detection works in your

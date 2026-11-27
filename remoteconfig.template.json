@@ -23,9 +23,9 @@
     },
     "search_sources_enabled": {
       "defaultValue": {
-        "value": "true"
+        "value": "false"
       },
-      "description": "Ground cloud answers in Google Search and show sources. Set to false to stop grounded requests (e.g. when a paid quota ends).",
+      "description": "Ground cloud answers in Google Search and show sources. Needs a grounding quota (billing); off on the free plan.",
       "valueType": "BOOLEAN"
     },
     "cloud_voice_enabled": {
@@ -40,6 +40,13 @@
         "value": "gemini-3.8-flash-tts"
       },
       "description": "Gemini TTS model for cloud voices (3.8 Flash TTS covers Hausa, Igbo, Akan and Swahili).",
+      "valueType": "STRING"
+    },
+    "best_cloud_model": {
+      "defaultValue": {
+        "value": "gemini-4-hydrogen"
+      },
+      "description": "Stronger cloud model for Best quality mode (falls back to cloud_model if it fails). Gemini 4 Hydrogen needs no billing.",
       "valueType": "STRING"
     }
   }

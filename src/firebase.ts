@@ -78,6 +78,8 @@ export async function loadFirebaseConfig(): Promise<boolean> {
 export interface Tunables {
   /** Cloud model used for redacted analysis. */
   cloudModel: string;
+  /** Stronger model for "Best quality" mode; falls back to cloudModel if it fails. */
+  bestCloudModel: string;
   /** In Auto routing, redacted documents up to this length are answered on-device first. */
   autoOnDeviceMaxChars: number;
   /** Size of each slice the on-device shield reads (Gemini Nano has a small context). */
@@ -90,11 +92,21 @@ export interface Tunables {
   ttsModel: string;
 }
 
+/**
+ * Showcase build: a temporary copy deployed on the #BuildHybridAI quota project (which has
+ * billing) to film paid features for the demo video. Labelled in the UI.
+ */
+export const isShowcase = env.VITE_SHOWCASE === '1';
+
 const DEFAULTS: Tunables = {
-  cloudModel: 'gemini-3.5-flash-lite',
+  // Build-time override (e.g. a billing-only model for the showcase); Remote Config wins.
+  cloudModel: env.VITE_CLOUD_MODEL || 'gemini-3.5-flash-lite',
+  // Gemini 4 Hydrogen needs no billing and writes West African languages noticeably better.
+  bestCloudModel: env.VITE_BEST_CLOUD_MODEL || 'gemini-4-hydrogen',
   autoOnDeviceMaxChars: 2500,
   shieldChunkChars: 2400,
-  searchSources: true,
+  // Grounding needs a paid quota: off by default so the free site never wastes a request.
+  searchSources: isShowcase,
   cloudVoice: true,
   ttsModel: 'gemini-3.8-flash-tts',
 };
@@ -163,6 +175,7 @@ export async function loadTunables(): Promise<Tunables> {
     remoteConfig.settings.minimumFetchIntervalMillis = env.DEV ? 60_000 : 10 * 60_000;
     remoteConfig.defaultConfig = {
       cloud_model: DEFAULTS.cloudModel,
+      best_cloud_model: DEFAULTS.bestCloudModel,
       auto_on_device_max_chars: DEFAULTS.autoOnDeviceMaxChars,
       shield_chunk_chars: DEFAULTS.shieldChunkChars,
       search_sources_enabled: DEFAULTS.searchSources,
@@ -172,6 +185,7 @@ export async function loadTunables(): Promise<Tunables> {
     await fetchAndActivate(remoteConfig);
     tunables = {
       cloudModel: getValue(remoteConfig, 'cloud_model').asString() || DEFAULTS.cloudModel,
+      bestCloudModel: getValue(remoteConfig, 'best_cloud_model').asString() || DEFAULTS.bestCloudModel,
       autoOnDeviceMaxChars:
         getValue(remoteConfig, 'auto_on_device_max_chars').asNumber() ||
         DEFAULTS.autoOnDeviceMaxChars,

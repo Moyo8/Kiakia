@@ -4,6 +4,7 @@ import {
   InferenceMode,
   InferenceSource,
   ResponseModality,
+  ThinkingLevel,
   type GenerativeModel,
   type GroundingMetadata,
 } from 'firebase/ai';
@@ -26,6 +27,8 @@ interface ModelOptions {
   lang?: string;
   /** Ground cloud answers with Google Search. Ignored on-device. */
   grounding?: boolean;
+  /** Cloud model to use instead of the default (e.g. the stronger model for Best quality). */
+  cloudModel?: string;
 }
 
 /**
@@ -33,8 +36,8 @@ interface ModelOptions {
  * Nano in Chrome or on Gemini in the cloud, depending on mode.
  */
 function hybridModel(mode: InferenceMode, opts: ModelOptions = {}): GenerativeModel {
-  const { cloudModel } = getTunables();
   const { schema, lang = 'en', grounding = false } = opts;
+  const cloudModel = opts.cloudModel ?? getTunables().cloudModel;
   const key = `${mode}|${cloudModel}|${schema?.name ?? 'text'}|${lang}|${grounding}`;
   let m = models.get(key);
   if (!m) {
@@ -48,7 +51,11 @@ function hybridModel(mode: InferenceMode, opts: ModelOptions = {}): GenerativeMo
         model: cloudModel,
         generationConfig: {
           temperature: 0.3,
-          maxOutputTokens: 2048,
+          // Room for thinking models: their reasoning counts against this budget too.
+          maxOutputTokens: 8192,
+          // Gemini 4 models think before answering; keep it light so answers are fast.
+          // (Only set for them: models without thinking support reject this field.)
+          ...(/^gemini-4/.test(cloudModel) ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
           ...(schema ? { responseMimeType: 'application/json', responseJsonSchema: schema.json as Record<string, unknown> } : {}),
         },
         ...(grounding ? { tools: [{ googleSearch: {} }] } : {}),
@@ -204,14 +211,14 @@ export async function streamAnswer(
   mode: InferenceMode,
   prompt: string,
   onUpdate: (textSoFar: string, source: InferenceSource | undefined) => void,
-  opts: { lang?: string; grounding?: boolean } = {},
+  opts: { lang?: string; grounding?: boolean; cloudModel?: string } = {},
 ): Promise<Answer> {
   const t0 = performance.now();
   const lang = opts.lang ?? 'en';
   // "On-device only" must mean on-device even in browsers where the SDK can't enforce it.
   if (mode === InferenceMode.ONLY_ON_DEVICE) await assertOnDevice(lang);
 
-  const result = await hybridModel(mode, { lang, grounding: opts.grounding }).generateContentStream(prompt);
+  const result = await hybridModel(mode, { lang, grounding: opts.grounding, cloudModel: opts.cloudModel }).generateContentStream(prompt);
   // If the stream fails, its aggregate promise rejects too; we report the stream error,
   // so mark this one handled to avoid an unhandled rejection.
   result.response.catch(() => {});
@@ -232,6 +239,9 @@ export async function streamAnswer(
     onUpdate(text, source);
   }
   const final = await result.response;
+  if (!text.trim()) {
+    throw new Error(`The model returned an empty answer (${final.candidates?.[0]?.finishReason ?? 'no reason given'}).`);
+  }
   return {
     text,
     source: final.inferenceSource ?? source ?? InferenceSource.IN_CLOUD,
@@ -336,9 +346,11 @@ export function friendlyError(e: unknown): string {
       : 'Stopped to protect your privacy: Gemini Nano isn’t available on this device, so this private step can’t run.';
   }
   const msg = e instanceof Error ? e.message : String(e);
+  if (/empty answer/i.test(msg))
+    return 'The AI returned an empty answer this time. Please try again, or switch between Auto and Best quality.';
   if (e instanceof AIError || /firebase|vertex|gemini/i.test(msg)) {
     if (/app.?check|403|attestation/i.test(msg))
-      return 'The cloud model refused the request because App Check could not verify this app. If you are developing locally, register your App Check debug token (see README).';
+      return 'The cloud model couldn’t verify this browser (App Check), so it refused the request. Reload the page and try again. (Developers: see README → App Check.)';
     if (/api.?not.?enabled|PERMISSION_DENIED|has not been used/i.test(msg))
       return 'Firebase AI Logic isn’t enabled for this Firebase project yet. Run `npx firebase-tools init ailogic` (see README).';
     if (/high demand|overloaded|UNAVAILABLE|INTERNAL|\b50[0-4]\b|parse-failed/i.test(msg))

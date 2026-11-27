@@ -281,3 +281,4 @@ select, input { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--l
 .netmon .hosts { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 2px; }
 .netmon code { font-size: 0.75rem; }
 .md :is(p, li) { overflow-wrap: anywhere; }
+.banner.showcase { background: var(--accent-soft); color: var(--accent); }
