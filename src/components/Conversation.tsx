@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import { InferenceMode, InferenceSource, type GroundingMetadata } from 'firebase/ai';
-import type { CloudVoice } from '../ai/engine';
+import { friendlyError, type CloudVoice } from '../ai/engine';
 import type { Route } from '../ai/router';
 import { sourcesOf, withCitations } from '../citations';
 import { LANGUAGES, type Language } from '../languages';
@@ -153,7 +153,7 @@ function AnswerCard({ turn, vault, cloudVoiceEnabled, online, onCloudVoice }: Ca
       a.onended = () => setListen('idle');
       await a.play();
     } catch (e) {
-      setVoiceError(e instanceof Error ? e.message : String(e));
+      setVoiceError(friendlyError(e));
       setListen('idle');
     }
   };

@@ -273,6 +273,21 @@ export async function extractDeadlines(mode: InferenceMode, prompt: string, lang
 
 /* ---------------- Cloud voice ---------------- */
 
+const TRANSIENT = /high demand|overloaded|UNAVAILABLE|INTERNAL|\b50[0-4]\b|parse-failed|Failed to parse stream/i;
+
+/** Retry Google-side overloads (5xx, "high demand") with a short backoff. */
+async function withRetry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (attempt >= tries || !TRANSIENT.test(msg)) throw e;
+      await new Promise((r) => setTimeout(r, 1500 * attempt));
+    }
+  }
+}
+
 export interface CloudVoice {
   url: string;
   /** Exactly what was sent to the voice model: no names, no numbers. */
@@ -289,7 +304,7 @@ export interface CloudVoice {
 export async function cloudVoice(redactedAnswer: string, langName: string): Promise<CloudVoice> {
   const { ttsModel } = getTunables();
   const prompt = speakablePrompt(redactedAnswer, langName);
-  const rewrite = await hybridModel(InferenceMode.ONLY_IN_CLOUD).generateContent(prompt);
+  const rewrite = await withRetry(() => hybridModel(InferenceMode.ONLY_IN_CLOUD).generateContent(prompt));
   const spokenText = rewrite.response.text().trim();
   let bytes = estimateTextCallBytes(prompt, JSON.stringify(rewrite.response.candidates ?? []));
 
@@ -301,7 +316,7 @@ export async function cloudVoice(redactedAnswer: string, langName: string): Prom
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } },
     },
   });
-  const res = await tts.generateContent(spokenText);
+  const res = await withRetry(() => tts.generateContent(spokenText));
   const part = res.response.inlineDataParts()?.[0]?.inlineData;
   if (!part?.data) throw new Error('The voice model returned no audio.');
   const audio: Uint8Array<ArrayBuffer> = Uint8Array.from(atob(part.data), (c) => c.charCodeAt(0));
