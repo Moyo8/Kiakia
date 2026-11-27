@@ -116,6 +116,8 @@ export default function App() {
 
   // Search grounding needs a paid quota; after one refusal, stop asking this session.
   const groundingOk = useRef(true);
+  // The stronger model has a small free daily quota; once it's used up, stop trying this session.
+  const bestModelOk = useRef(true);
   const log = useCallback((e: Omit<LedgerEntry, 'id' | 'at'>) => setLedger((l) => [...l, newEntry(e)]), []);
 
   const nanoReady = isConfigured && device.status === 'available';
@@ -221,7 +223,7 @@ export default function App() {
     setSession({ ...s, turns: [...s.turns, turn] });
     setBusy(true);
     // "Best quality" uses the stronger cloud model; if it's busy, the fast one takes over.
-    let model = pref === 'best' ? tunables.bestCloudModel : tunables.cloudModel;
+    let model = pref === 'best' && bestModelOk.current ? tunables.bestCloudModel : tunables.cloudModel;
     const ask = (grounding: boolean) =>
       streamAnswer(route.mode, prompt, (text, source) => update({ answer: text, source }), {
         lang: lang.code,
@@ -253,7 +255,12 @@ export default function App() {
             await sleep(1500);
           } else if (model !== tunables.cloudModel) {
             console.warn(`[Kiakia] ${model} failed; falling back to ${tunables.cloudModel}.`, msg);
-            note = `The stronger model (${model}) was busy, so the fast model answered instead.`;
+            if (isQuota(msg)) {
+              bestModelOk.current = false;
+              note = `The stronger model (${model}) has used up its free daily quota, so the fast model answered instead.`;
+            } else {
+              note = `The stronger model (${model}) was busy, so the fast model answered instead.`;
+            }
             model = tunables.cloudModel;
           } else if (attempt < 3 && isTransient(msg)) {
             await sleep(1500 * attempt);
