@@ -15,7 +15,16 @@ declare global {
 
 const env = import.meta.env;
 
-const firebaseConfig = {
+interface WebConfig {
+  apiKey?: string;
+  authDomain?: string;
+  projectId?: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  appId?: string;
+}
+
+let firebaseConfig: WebConfig = {
   apiKey: env.VITE_FIREBASE_API_KEY,
   authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
   projectId: env.VITE_FIREBASE_PROJECT_ID,
@@ -24,9 +33,43 @@ const firebaseConfig = {
   appId: env.VITE_FIREBASE_APP_ID,
 };
 
-export const isConfigured = Boolean(
-  firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId,
-);
+/** Google API keys are "AIza" + 35 URL-safe characters; a masked or mistyped key isn't. */
+export const isValidWebConfig = (c: WebConfig) =>
+  /^AIza[0-9A-Za-z_-]{35}$/.test(c.apiKey ?? '') && !!c.projectId && /^\d+:\d+:web:[0-9a-f]+$/.test(c.appId ?? '');
+
+/** Read after loadFirebaseConfig() has resolved (main.tsx awaits it before rendering). */
+export let isConfigured = isValidWebConfig(firebaseConfig);
+
+/**
+ * Use the build's web config when it's valid. Otherwise (missing, or masked when it was
+ * pasted into CI) fall back to Firebase Hosting's reserved /__/firebase/init.json, which
+ * serves this project's config from the hosting origin. Never fails: worst case Kiakia
+ * runs in demo mode with on-device detection only.
+ */
+export async function loadFirebaseConfig(): Promise<boolean> {
+  if (isConfigured) return true;
+  if (firebaseConfig.apiKey) console.warn('[Kiakia] The built-in web config looks invalid; trying Firebase Hosting’s config.');
+  try {
+    const res = await fetch('/__/firebase/init.json', { cache: 'no-store' });
+    if (res.ok && /json/.test(res.headers.get('content-type') ?? '')) {
+      const hosted = (await res.json()) as WebConfig;
+      if (isValidWebConfig(hosted)) {
+        firebaseConfig = {
+          apiKey: hosted.apiKey,
+          authDomain: hosted.authDomain,
+          projectId: hosted.projectId,
+          storageBucket: hosted.storageBucket,
+          messagingSenderId: hosted.messagingSenderId,
+          appId: hosted.appId,
+        };
+        isConfigured = true;
+      }
+    }
+  } catch {
+    /* not on Firebase Hosting (e.g. local dev without config): stay in demo mode */
+  }
+  return isConfigured;
+}
 
 /**
  * Tunables served by Firebase Remote Config, so routing can be adjusted (or the cloud

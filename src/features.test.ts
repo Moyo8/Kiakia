@@ -58,3 +58,14 @@ describe('data estimates', () => {
     expect(b).toBeLessThan(7000);
   });
 });
+
+describe('web config validation', async () => {
+  const { isValidWebConfig } = await import('./firebase');
+  it('rejects masked or mistyped API keys', () => {
+    const good = { apiKey: 'AIza' + 'a'.repeat(35), projectId: 'p', appId: '1:752388952734:web:5ba6efd03887c7e879218f' };
+    expect(isValidWebConfig(good)).toBe(true);
+    expect(isValidWebConfig({ ...good, apiKey: 'AIzaSyDY' + '?'.repeat(31) })).toBe(false);
+    expect(isValidWebConfig({ ...good, apiKey: '' })).toBe(false);
+    expect(isValidWebConfig({ ...good, appId: undefined })).toBe(false);
+  });
+});
