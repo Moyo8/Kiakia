@@ -102,9 +102,18 @@ Begin your answer with a short section "## Is this genuine?" that explains these
 `;
 }
 
-export function analysisPrompt(kind: DocKind, redactedDoc: string, langName = 'English', scamSigns: string[] = []): string {
+/** When Search grounding is on, ask the model to actually use it for the facts it explains. */
+const SOURCES_RULE = `\nSources: use Google Search to check the medical, legal or money facts you explain (what a test measures, normal ranges, what a right or deadline usually means) against reputable sources such as MedlinePlus, the NHS, the WHO or official government sites, and base your explanations on them. Search only for general facts, never for the placeholder tokens.\n`;
+
+export function analysisPrompt(
+  kind: DocKind,
+  redactedDoc: string,
+  langName = 'English',
+  scamSigns: string[] = [],
+  withSources = false,
+): string {
   return `${scamRule(scamSigns)}${TASKS[kind]}
-${languageRule(langName)}
+${withSources ? SOURCES_RULE : ''}${languageRule(langName)}
 ${TOKEN_RULES}
 
 DOCUMENT:

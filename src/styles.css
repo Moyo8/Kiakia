@@ -282,3 +282,11 @@ select, input { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--l
 .netmon code { font-size: 0.75rem; }
 .md :is(p, li) { overflow-wrap: anywhere; }
 .banner.showcase { background: var(--accent-soft); color: var(--accent); }
+
+/* Grid children default to min-width:auto; wide content (Google's Search suggestions
+   carousel) must scroll inside the column instead of pushing it under the sidebar. */
+.turn > *, .answer, .sources { min-width: 0; }
+.search-suggestions { max-width: 100%; overflow-x: auto; }
+.sources ol.source-chips { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.source-chips a { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); text-decoration: none; font-size: 0.8rem; }
+.source-chips .n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 0.72rem; }

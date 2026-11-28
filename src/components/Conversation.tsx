@@ -78,11 +78,11 @@ function Sources({ meta }: { meta: GroundingMetadata }) {
       {sources.length > 0 && (
         <>
           <h4>Sources</h4>
-          <ol>
+          <ol className="source-chips">
             {sources.map((s) => (
-              <li key={s.n} value={s.n}>
-                <a href={s.uri} target="_blank" rel="noopener noreferrer">
-                  {s.title}
+              <li key={s.n}>
+                <a href={s.uri} target="_blank" rel="noopener noreferrer" title={s.title}>
+                  <span className="n">{s.n}</span> {s.title}
                 </a>
               </li>
             ))}

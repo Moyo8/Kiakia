@@ -379,7 +379,7 @@ export default function App() {
     setDeadlines({ state: 'idle', rules: [] });
     setReceived(new Date());
     setStage('answer');
-    void runTurn(s, reviewRoute, analysisPrompt(kind, redacted, lang.name, scamSigns));
+    void runTurn(s, reviewRoute, analysisPrompt(kind, redacted, lang.name, scamSigns, tunables.searchSources && groundingOk.current));
   };
 
   const onFollowUp = (raw: string) => {
@@ -451,7 +451,7 @@ export default function App() {
       {isShowcase && (
         <p className="banner showcase">
           <Icon name="alert" /> Showcase copy for the demo video, running on a temporary #BuildHybridAI quota project
-          (with billing) to show Search sources and {tunables.cloudModel}. The permanent site is kiakia-9254b.web.app.
+          (with billing) to show Search sources and {tunables.bestCloudModel}. The permanent site is kiakia-9254b.web.app.
         </p>
       )}
       {!isConfigured && (
