@@ -13,8 +13,6 @@ export function Receipt({ entries }: { entries: LedgerEntry[] }) {
   const netLeaks = net.filter((r) => r.leaked.length > 0);
   const byHost = [...net.reduce((m, r) => m.set(r.host, (m.get(r.host) ?? 0) + 1), new Map<string, number>())];
   const cloud = entries.filter((e) => e.where === 'cloud');
-  const sent = cloud.reduce((n, e) => n + e.sentChars, 0);
-  const used = entries.reduce((n, e) => n + (e.dataBytes ?? 0), 0);
   const saved = entries.reduce((n, e) => n + (e.savedBytes ?? 0), 0);
   return (
     <section className="card receipt" aria-labelledby="receipt-title">
@@ -64,20 +62,8 @@ export function Receipt({ entries }: { entries: LedgerEntry[] }) {
               <dd className="zero">0</dd>
             </div>
           </dl>
-          <div className="data-row">
-            <span>
-              Mobile data used <strong>≈ {formatBytes(used)}</strong>
-            </span>
-            {saved > 0 && (
-              <span className="data-saved">
-                saved on-device <strong>≈ {formatBytes(saved)}</strong>
-              </span>
-            )}
-          </div>
-          {cloud.length > 0 && (
-            <p className="muted small">
-              {sent.toLocaleString()} characters of redacted text left this device.
-            </p>
+          {saved > 0 && (
+            <p className="small data-saved">Saved by on-device answers: ≈ {formatBytes(saved)} of mobile data</p>
           )}
           <ol className="entries">
             {[...entries].reverse().map((e) => (

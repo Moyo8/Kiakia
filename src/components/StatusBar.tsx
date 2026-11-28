@@ -36,10 +36,12 @@ export function StatusBar({ device, progress, onDownload, online, pref, onPref, 
           </button>
         )}
       </div>
-      <div className={`chip ${online ? 'chip-good' : 'chip-warn'}`}>
-        <Icon name={online ? 'wifi' : 'wifiOff'} />
-        <span>{online ? 'Online' : 'Offline'}</span>
-      </div>
+      {!online && (
+        <div className="chip chip-warn" title="Answers stay on this device until you're back online">
+          <Icon name="wifiOff" />
+          <span>Offline</span>
+        </div>
+      )}
       <div className="segmented" role="radiogroup" aria-label="Where answers run">
         {PREFS.map((p) => (
           <button

@@ -143,7 +143,6 @@ select, input { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--l
 /* ---------- Review ---------- */
 .engine { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; padding: 4px 10px; border-radius: 999px; }
 .engine-nano { color: var(--device); background: var(--device-soft); }
-.engine-patterns { color: var(--warn); background: var(--warn-soft); }
 .review-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; }
 @media (max-width: 760px) { .review-grid { grid-template-columns: minmax(0, 1fr); } }
 .review-grid h2 { margin-bottom: 4px; }
@@ -196,7 +195,7 @@ select, input { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--l
 .ask input { flex: 1; padding: 10px 12px; }
 
 /* ---------- Side ---------- */
-.receipt h2, .how h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.receipt h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 8px; }
 .totals div { background: var(--surface-2); border-radius: 10px; padding: 8px; text-align: center; }
 .totals dt { font-size: 0.7rem; color: var(--muted); }
@@ -207,15 +206,9 @@ select, input { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--l
 .entry-device { border-left-color: var(--device); }
 .entry-cloud { border-left-color: var(--cloud); }
 .entry-line { display: flex; align-items: center; gap: 6px; }
-.how ol { padding-left: 0; list-style: none; margin: 0; display: grid; gap: 10px; font-size: 0.85rem; color: var(--muted); }
-.how strong { color: var(--ink); }
 
 .foot { margin-top: 28px; text-align: center; color: var(--muted); font-size: 0.8rem; }
 
-.download-help { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); font-size: 0.88rem; }
-.download-help.stalled { background: var(--warn-soft); color: var(--warn); }
-.download-help ul { margin: 8px 0 0; padding-left: 1.2em; display: grid; gap: 4px; }
-.download-help code { font-weight: 600; }
 
 /* ---------- Language, data, voice, sources ---------- */
 .lang-select { width: 100%; }
@@ -223,7 +216,6 @@ select, input { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--l
 .data { font-size: 0.75rem; color: var(--muted); background: var(--surface-2); border-radius: 999px; padding: 2px 8px; }
 .data-saved { color: var(--device); }
 .data.data-saved { background: var(--device-soft); }
-.data-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 0.82rem; margin: 4px 0 6px; }
 .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .listen .secondary { font-weight: 500; font-size: 0.85rem; }
 .sources { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 0.85rem; }

@@ -107,27 +107,7 @@ export class Vault {
       .replace(/\[TODAY\]/g, new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }));
   }
 
-  /** Split model output into plain text and token segments for highlighted rendering. */
-  segments(text: string): Array<{ text: string; token?: string; value?: string }> {
-    const out: Array<{ text: string; token?: string; value?: string }> = [];
-    let pos = 0;
-    for (const m of text.matchAll(TOKEN_RE)) {
-      const token = `[${m[1].toUpperCase()}_${m[2]}]`;
-      const value = this.byToken.get(token);
-      if (!value) continue;
-      if (m.index! > pos) out.push({ text: text.slice(pos, m.index) });
-      out.push({ text: m[0], token, value });
-      pos = m.index! + m[0].length;
-    }
-    if (pos < text.length) out.push({ text: text.slice(pos) });
-    return out;
-  }
-
   get size(): number {
     return this.byToken.size;
-  }
-
-  entries(): Array<{ token: string; value: string }> {
-    return [...this.byToken].map(([token, value]) => ({ token, value }));
   }
 }

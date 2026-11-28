@@ -114,7 +114,6 @@ const DEFAULTS: Tunables = {
 let app: FirebaseApp | undefined;
 let ai: AI | undefined;
 let remoteConfig: RemoteConfig | undefined;
-let appCheckReady = false;
 
 function init(): FirebaseApp {
   if (app) return app;
@@ -140,7 +139,6 @@ function init(): FirebaseApp {
           }),
       isTokenAutoRefreshEnabled: true,
     });
-    appCheckReady = true;
   } else {
     console.warn('[Kiakia] No reCAPTCHA Enterprise site key: App Check is off, cloud calls will be rejected.');
   }
@@ -155,10 +153,6 @@ export function getAILogic(): AI {
     useLimitedUseAppCheckTokens: true,
   });
   return ai;
-}
-
-export function appCheckEnabled(): boolean {
-  return appCheckReady;
 }
 
 let tunables: Tunables = { ...DEFAULTS };

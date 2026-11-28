@@ -107,10 +107,7 @@ export function Deadlines({ state, items, received, onReceived, onFind }: Props)
               <Icon name="calendar" /> Add to my calendar
             </button>
           </div>
-          <p className="muted small">
-            The AI only saw placeholders like [DATE_1]. Kiakia did the date maths on your device. The calendar file is
-            made here too, with reminders 3 days and 1 day before.
-          </p>
+          <p className="muted small">The calendar file reminds you 3 days and 1 day before.</p>
         </>
       )}
     </section>

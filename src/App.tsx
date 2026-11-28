@@ -408,7 +408,6 @@ export default function App() {
     void runTurn(session, route, prompt, { raw, redacted: redactedQ });
   };
 
-  const nextRoute = session ? routeFor(session.redacted.length + 400) : null;
 
   const askDisabledReason = !isConfigured
     ? 'Connect a Firebase project to ask the AI (see README → Setup). Detection above works without it.'
@@ -559,45 +558,14 @@ export default function App() {
               onAsk={onFollowUp}
               onRestart={restart}
               onBack={() => setStage('review')}
-              nextRouteLabel={nextRoute && !isBlocked(nextRoute) ? nextRoute.label.toLowerCase() : null}
             />
           )}
         </div>
         <aside className="side">
           <Receipt entries={ledger} />
-          <section className="card how">
-            <h2>How Kiakia uses hybrid AI</h2>
-            <ol>
-              <li>
-                <Icon name="chip" size={14} /> <strong>Find</strong>: Gemini Nano scans the raw document{' '}
-                <em>on-device only</em>. If it isn’t available, Kiakia falls back to pattern detection, never to
-                the cloud.
-              </li>
-              <li>
-                <Icon name="lock" size={14} /> <strong>Hide</strong>: details become placeholders. The real values
-                stay in this tab’s memory and are never saved.
-              </li>
-              <li>
-                <Icon name="cloud" size={14} /> <strong>Explain</strong>: short documents are answered on-device for
-                0 KB of data; long ones, and languages Gemini Nano can’t write yet (like Yoruba or Hausa), go to Gemini
-                in the cloud as redacted text, with sources from Google Search.
-              </li>
-              <li>
-                <Icon name="shield" size={14} /> <strong>Restore</strong>: placeholders in the answer are filled
-                back in on your device.
-              </li>
-              <li>
-                <Icon name="speaker" size={14} /> <strong>Listen</strong>: read aloud by a voice on your device, or a
-                cloud voice that only gets a version with neutral words in place of your details.
-              </li>
-            </ol>
-          </section>
         </aside>
       </main>
-      <footer className="foot">
-        Kiakia gives general information, not medical, legal or financial advice. Built with Firebase AI Logic hybrid
-        inference.
-      </footer>
+      <footer className="foot">Kiakia gives general information, not medical, legal or financial advice.</footer>
     </div>
   );
 }

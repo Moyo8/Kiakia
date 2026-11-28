@@ -129,8 +129,6 @@ export function installNetMonitor() {
   }
 }
 
-export const netRecords = () => records;
-
 /** Cross-origin requests made since `since` (a timestamp). */
 export const requestsSince = (since: number) => records.filter((r) => r.at >= since);
 

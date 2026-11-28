@@ -61,12 +61,11 @@ export function Review(p: Props) {
         <button className="ghost" onClick={p.onBack}>
           <Icon name="back" /> Edit document
         </button>
-        <div className={`engine ${p.shield.engine === 'nano' ? 'engine-nano' : 'engine-patterns'}`}>
-          <Icon name={p.shield.engine === 'nano' ? 'chip' : 'alert'} size={14} />
-          {p.shield.engine === 'nano'
-            ? `Scanned on this device by Gemini Nano + patterns in ${(p.shield.ms / 1000).toFixed(1)}s`
-            : 'Pattern detection only'}
-        </div>
+        {p.shield.engine === 'nano' && (
+          <div className="engine engine-nano">
+            <Icon name="chip" size={14} /> Scanned on this device by Gemini Nano
+          </div>
+        )}
       </div>
       {p.shield.note && <p className="notice">{p.shield.note}</p>}
 

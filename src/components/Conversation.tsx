@@ -162,7 +162,6 @@ function AnswerCard({ turn, vault, cloudVoiceEnabled, online, onCloudVoice }: Ca
     <article className="answer">
       <header>
         <SourceBadge source={turn.source} streaming={turn.streaming} />
-        {turn.ms !== undefined && <span className="muted small">{(turn.ms / 1000).toFixed(1)}s</span>}
         {done && turn.bytes !== undefined && (
           <span className={`data ${device ? 'data-saved' : ''}`} title="Estimated mobile data">
             {device ? `0 KB data · saved ≈ ${formatBytes(turn.bytes)}` : `≈ ${formatBytes(turn.bytes)} data`}
@@ -234,7 +233,7 @@ function AnswerCard({ turn, vault, cloudVoiceEnabled, online, onCloudVoice }: Ca
           )}
           {!local && cloudOk && listen === 'idle' && !voice && (
             <span className="muted small">
-              Names and numbers are replaced with neutral words before the voice is made. Cloud audio uses about 4 MB per minute of speech.
+              About 4 MB per minute. Your details are replaced with neutral words first.
             </span>
           )}
           {voiceError && <span className="error small">{voiceError}</span>}
@@ -286,7 +285,6 @@ interface Props {
   onFindDeadlines: () => void;
   onRestart: () => void;
   onBack: () => void;
-  nextRouteLabel: string | null;
 }
 
 export function Conversation(p: Props) {
@@ -348,7 +346,7 @@ export function Conversation(p: Props) {
         <button className="secondary" onClick={p.onReply} disabled={p.busy || p.turns.length === 0}>
           <Icon name="pen" /> Draft a reply letter
         </button>
-        <span className="muted small">Written with placeholders; your name and numbers are filled in on this device.</span>
+        <span className="muted small">Your name and numbers are filled in on this device.</span>
       </div>
       <form
         className="ask"
@@ -370,9 +368,6 @@ export function Conversation(p: Props) {
           <Icon name="send" /> Ask
         </button>
       </form>
-      {p.nextRouteLabel && (
-        <p className="muted small">Next answer: {p.nextRouteLabel}. Your question is redacted on this device first.</p>
-      )}
     </section>
   );
 }
