@@ -1,7 +1,8 @@
 {
   "name": "kiakia",
   "version": "0.1.0",
-  "description": "Ask AI about your most sensitive documents without giving away who you are. Hybrid on-device + cloud AI with Firebase AI Logic.",
+  "description": "Private help with official letters, in your language. Hybrid on-device and cloud AI with Firebase AI Logic.",
+  "license": "Apache-2.0",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
