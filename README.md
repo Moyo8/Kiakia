@@ -4,7 +4,7 @@
 
 Kiakia explains lab results, insurance decisions, bank notices and tenancy letters in Yoruba, Hausa, Igbo, Pidgin, English and more, without giving away who you are. *Kíákíá* is Yoruba for "quickly".
 
-**[Try it](https://kiakia-9254b.web.app)** · Built for [#BuildHybridAI 2026](https://firebasehybridaihackathon.devpost.com/) with Firebase AI Logic hybrid inference.
+**[Try it](https://kiakia-9254b.web.app)** · **[Watch the demo](https://youtu.be/FjxXElLx55M)** · Built for [#BuildHybridAI 2026](https://firebasehybridaihackathon.devpost.com/) with Firebase AI Logic hybrid inference.
 
 ## How it works
 
